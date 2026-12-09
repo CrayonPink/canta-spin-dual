@@ -94,7 +94,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.02</span>
+  <span class="version">a0.03</span>
 </main>
 <script>
 'use strict';
@@ -131,6 +131,11 @@ const SHOT_WINDOW = 10;
 const PATH_PREVIEW_SECONDS = 2;
 const PLAYER_STRIKE_INTERVAL = .72;
 const WALL_DAMAGE_SPEED = 180;
+// The former damage curve reached its cap at this outward speed.
+const WALL_DAMAGE_CAP_SPEED = 805;
+const WALL_DAMAGE_RANGE = WALL_DAMAGE_CAP_SPEED - WALL_DAMAGE_SPEED;
+const WALL_DAMAGE_MEDIUM_SPEED = WALL_DAMAGE_SPEED + WALL_DAMAGE_RANGE * .33;
+const WALL_DAMAGE_HIGH_SPEED = WALL_DAMAGE_SPEED + WALL_DAMAGE_RANGE * .67;
 const DODGE_WALL_MARGIN = 18;
 const DODGE_MIN_DISTANCE = RADIUS * 3.5;
 const PLAYER_DASH_DRAG = 1.15;
@@ -245,7 +250,7 @@ function keepInside(top, duringPlay = false) {
       top.phase = 'idle';
     }
     if (duringPlay && outward >= WALL_DAMAGE_SPEED) {
-      const damage = Math.min(23, Math.round(5 + (outward - WALL_DAMAGE_SPEED) * .028));
+      const damage = outward >= WALL_DAMAGE_HIGH_SPEED ? 15 : outward >= WALL_DAMAGE_MEDIUM_SPEED ? 10 : 5;
       applyDamage(top, damage, top.x, '#ffcf82');
       updateHud();
       showImpact(top.x + nx * RADIUS, top.y + ny * RADIUS, '#ffb867');
