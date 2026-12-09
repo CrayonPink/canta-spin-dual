@@ -14,7 +14,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .fighter-head{display:flex;align-items:center;justify-content:space-between;gap:4px}
 button{font-size:clamp(15px,3.1vh,19px);font-weight:750}
 .version{position:absolute;right:var(--hud-right);bottom:var(--bottom-inset);color:#f3eee2;opacity:.45;font-size:11px;font-weight:700;pointer-events:none}
-.score{position:absolute;inset:var(--hud-top) var(--hud-right) auto var(--hud-left);height:var(--score-height);display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) auto;align-items:center;gap:clamp(4px,1.5vw,22px);background:#1c2026;border:1px solid #353b40;padding:0 clamp(7px,2vw,24px);border-radius:12px;pointer-events:none}
+.score{position:absolute;inset:var(--hud-top) var(--hud-right) auto var(--hud-left);height:var(--score-height);display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:clamp(4px,1.5vw,22px);background:#1c2026;border:1px solid #353b40;padding:0 clamp(7px,2vw,24px);border-radius:12px;pointer-events:none}
 .fighter{min-width:0;color:var(--blue)}
 .fighter.red{color:var(--red);text-align:right}
 .red .fighter-head{flex-direction:row-reverse}
@@ -28,9 +28,6 @@ button{font-size:clamp(15px,3.1vh,19px);font-weight:750}
 .score-button:disabled{opacity:.6;cursor:default;background:#242930}
 .score{--score-button-size:clamp(34px,min(7vw,calc(var(--score-height) - 8px)),48px);--score-action-gap:clamp(4px,1vw,8px)}
 .score-button{position:relative;pointer-events:auto;display:grid;place-items:center;width:var(--score-button-size);min-height:0;aspect-ratio:1;padding:0;border-radius:50%;font-size:clamp(17px,3.5vh,24px);line-height:1}
-.score .score-streak{margin:0;text-align:center;white-space:nowrap;font-size:clamp(13px,2.8vw,25px);font-variant-numeric:tabular-nums}
-.score-streak[hidden]{visibility:hidden}
-.score-streak[hidden]{display:block}
 .pause-menu{width:min(420px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:clamp(16px,4vw,28px);border:1px solid #62737d;border-radius:16px;background:#18212c;color:#f3eee2;text-align:center}
 .pause-menu::backdrop{background:#0a0e15c9}
 .pause-menu h2{margin:0;font-size:clamp(24px,5vh,38px)}
@@ -41,14 +38,12 @@ canvas{width:100%;height:100%;display:block;touch-action:none;user-select:none;-
 .result[hidden]{display:none}
 .result strong:not([hidden]){font-size:clamp(28px,9vh,70px);font-weight:950;letter-spacing:-.08em;text-shadow:0 3px 20px #10141b}
 .result button{margin-top:8px}
-.streak-text{margin-top:4px;font-size:clamp(16px,3vh,21px);font-weight:750;color:#d6c7aa}
 button{min-height:54px;padding:0 clamp(16px,3.5vw,26px);border-radius:8px;border:1px solid #4a4f57;background:#242930;white-space:nowrap;touch-action:manipulation}
 button:hover{background:#343b44}
 button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .primary{background:#ebe0bd;color:#202126;border-color:#ebe0bd}
 .primary:hover{background:#fff0c8}
 #result{z-index:3;padding:0 14px}
-#result .streak-text{font-size:clamp(21px,4.7vh,34px)}
 .score-leading{display:flex;align-items:center;gap:clamp(3px,1vw,10px)}
 .turn-counter{font-size:clamp(11px,2.5vw,17px);font-weight:750;color:#eee3c9;white-space:nowrap;font-variant-numeric:tabular-nums}
 .turn-counter[hidden]{display:block;visibility:hidden}
@@ -64,7 +59,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   .shot-clock strong{font-size:clamp(17px,4vw,24px)}
 }
 @media(min-width:360px){
-  .score{--score-edge:calc(2 * var(--score-button-size) + var(--score-action-gap));grid-template-columns:var(--score-edge) minmax(0,1fr) auto minmax(0,1fr) var(--score-edge)}
+  .score{--score-edge:calc(2 * var(--score-button-size) + var(--score-action-gap));grid-template-columns:var(--score-edge) minmax(0,1fr) minmax(0,1fr) var(--score-edge)}
 }
 @media(max-width:320px){.score{gap:3px;padding-inline:5px}.name{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.fill{transition:none}}
@@ -79,7 +74,6 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
       <span id="turnCounter" class="turn-counter" hidden>1턴</span>
     </div>
     <div class="fighter"><div class="fighter-head"><span class="name">교주의 팽이</span><span id="blueHp" class="hp">100 HP</span></div><div class="track"><div id="blueFill" class="fill"></div></div></div>
-    <span id="streak" class="streak-text score-streak" hidden>0연승</span>
     <div class="fighter red"><div class="fighter-head"><span class="name">칸타의 팽이</span><span id="redHp" class="hp">100 HP</span></div><div class="track"><div id="redFill" class="fill"></div></div></div>
     <div class="score-actions">
       <button type="button" id="pause" class="score-button" aria-label="일시 정지" title="일시 정지" aria-haspopup="dialog" disabled><span aria-hidden="true">Ⅱ</span></button>
@@ -97,11 +91,10 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <button id="begin" class="primary">게임 시작</button>
   </div>
   <div id="result" class="result" hidden>
-    <span id="resultProgress" class="streak-text"></span>
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.01</span>
+  <span class="version">a0.02</span>
 </main>
 <script>
 'use strict';
@@ -117,14 +110,12 @@ const beginButton = document.querySelector('#begin');
 const pauseButton = document.querySelector('#pause');
 const pauseMenu = document.querySelector('#pauseMenu');
 const resumeButton = document.querySelector('#resume');
-const streak = document.querySelector('#streak');
 const result = document.querySelector('#result');
 const verdict = document.querySelector('#verdict');
 const rematchButton = document.querySelector('#rematch');
 const shotClock = document.querySelector('#shotClock');
 const shotSeconds = document.querySelector('#shotSeconds');
 const turnCounter = document.querySelector('#turnCounter');
-const resultProgress = document.querySelector('#resultProgress');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const TAU = Math.PI * 2;
 const MAX_HP = 100;
@@ -163,7 +154,6 @@ let joystickRadius = 64;
 let lastTime, accumulator = 0;
 let gesture = null;
 let pendingDash = null;
-let winStreak = 0;
 function resetRound(started = false) {
   pendingDash = null;
   tops = palette.map((color, index) => {
@@ -178,7 +168,7 @@ function resetRound(started = false) {
   round = {
     elapsed: 0, started, enemyDashUntil: 0,
     playerDashUntil: 0, nextStrike: 0, shotTime: started ? SHOT_WINDOW : null,
-    over: false, freeze: 0, shake: 0, turn: 1, resolvingTurn: false, endsRun: false
+    over: false, freeze: 0, shake: 0, turn: 1, resolvingTurn: false
   };
   sparks = [];
   hits = [];
@@ -187,8 +177,6 @@ function resetRound(started = false) {
   lastTime = undefined;
   ready.hidden = started;
   result.hidden = true;
-  streak.hidden = !started;
-  streak.textContent = winStreak + '연승';
   turnCounter.hidden = !started;
   turnCounter.textContent = '1턴';
   pauseButton.disabled = !started;
@@ -203,11 +191,6 @@ function updateHud() {
   });
 }
 
-function startRun() {
-  winStreak = 0;
-  resetRound(true);
-}
-
 function finish() {
   if (round.over) return;
   round.over = true;
@@ -215,16 +198,7 @@ function finish() {
   updateShotClock();
   const [blue, red] = tops;
   const winner = blue.hp === red.hp ? null : blue.hp > red.hp ? blue : red;
-  const won = winner === blue;
-  round.endsRun = winner === red;
-  if (won) {
-    winStreak++;
-  }
-  verdict.textContent = round.endsRun ? '게임 종료' : won ? '승리' : '무승부';
-  resultProgress.textContent = (round.endsRun ? '최종 ' : '') + winStreak + '연승';
-  result.prepend(winner ? resultProgress : verdict);
-  streak.textContent = winStreak + '연승';
-  rematchButton.textContent = round.endsRun ? '다시하기' : won ? '계속하기' : '다음 게임';
+  verdict.textContent = winner === blue ? '승리' : winner === red ? '패배' : '무승부';
   verdict.style.color = winner?.color.light || '#f3eee2';
   pauseButton.disabled = true;
   result.hidden = false;
@@ -879,14 +853,9 @@ pauseMenu.addEventListener('close', () => {
   lastTime = undefined;
   pauseButton.focus({preventScroll: true});
 });
-beginButton.addEventListener('click', startRun);
+beginButton.addEventListener('click', () => resetRound(true));
 rematchButton.addEventListener('click', () => {
-  if (!round.over) return;
-  if (round.endsRun) {
-    startRun();
-    return;
-  }
-  resetRound(true);
+  if (round.over) resetRound(true);
 });
 canvas.addEventListener('pointerdown', event => {
   if (gesture || event.button !== 0 || !canStrike()) return;
