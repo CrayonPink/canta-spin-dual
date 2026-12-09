@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14171c">
-<title>팽이 치기 · 동시 돌진</title>
+<title>칸타 팽이 대전</title>
 <style>
 :root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif;background:#14171c;color:#f3eee2;--blue:#64d5f4;--red:#ff896b;}
 *{box-sizing:border-box}
@@ -38,6 +38,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none;user-select:none;-
 .result[hidden]{display:none}
 .result strong:not([hidden]){font-size:clamp(28px,9vh,70px);font-weight:950;letter-spacing:-.08em;text-shadow:0 3px 20px #10141b}
 .result button{margin-top:8px}
+.game-title{margin:0 0 8px;font-size:clamp(30px,min(9vw,11vh),72px);line-height:1.12;text-shadow:0 3px 20px #10141b}
 button{min-height:54px;padding:0 clamp(16px,3.5vw,26px);border-radius:8px;border:1px solid #4a4f57;background:#242930;white-space:nowrap;touch-action:manipulation}
 button:hover{background:#343b44}
 button:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -66,7 +67,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </style>
 </head>
 <body>
-<main class="stage" aria-label="팽이 치기">
+<main class="stage" aria-label="칸타 팽이 대전">
   <canvas id="arena" aria-label="경기장. 터치한 곳을 기준으로 원하는 방향으로 밀었다 놓으면 두 팽이가 돌진합니다."></canvas>
   <section class="score" aria-label="대전 현황">
     <div class="score-leading">
@@ -88,13 +89,14 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <p id="fullscreenStatus" class="fullscreen-status" role="status"></p>
   </dialog>
   <div id="ready" class="result">
+    <h1 class="game-title">칸타 팽이 대전</h1>
     <button id="begin" class="primary">게임 시작</button>
   </div>
   <div id="result" class="result" hidden>
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.03</span>
+  <span class="version">a0.04</span>
 </main>
 <script>
 'use strict';
