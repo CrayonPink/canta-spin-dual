@@ -1,5 +1,2 @@
-# 칸타 팽이 대전
-
-Canta Spin Dual
-
-[웹에서 플레이](https://crayonpink.github.io/spin-arena-alpha/)
+# spin-arena-alpha
+팽이 대전 알파 버전 · a0.01
