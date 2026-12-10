@@ -94,7 +94,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.04</span>
+  <span class="version">a0.05</span>
 </main>
 <script>
 'use strict';
@@ -146,6 +146,9 @@ const MINE_BLAST_RADIUS = MINE_RADIUS * 1.5;
 const MINE_DAMAGE = 10;
 const MINE_ARM_DELAY = .28;
 const MINE_LAUNCH_SPEED = 780;
+const MINE_MIN_SPACING = MINE_RADIUS * 2.5;
+const MINE_LAST_SPACING = MINE_RADIUS * 4;
+const MINE_PLACEMENT_ATTEMPTS = 96;
 const palette = [
   { light:'#a7efff', bright:'#64d5f4', mid:'#2d97b8', dark:'#174760', name:'교주의 팽이' },
   { light:'#ffceb4', bright:'#ff896b', mid:'#c75942', dark:'#623324', name:'칸타의 팽이' }
@@ -157,7 +160,7 @@ const hud = [
 const random = (min, max) => min + Math.random() * (max - min);
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 
-let tops, round, mines, sparks, hits, rings;
+let tops, round, mines, lastMine, sparks, hits, rings;
 let drawWidth = 0, drawHeight = 0, scale = 1, density = 1;
 let arenaCenterY = 0;
 let joystickRadius = 64;
@@ -181,6 +184,7 @@ function resetRound(started = false) {
     over: false, freeze: 0, shake: 0, turn: 1, resolvingTurn: false
   };
   mines = [];
+  lastMine = null;
   if (started) placeMine();
   sparks = [];
   hits = [];
@@ -219,14 +223,20 @@ function finish() {
 function updateTop(top, dt) {
   const isPlayer = top === tops[0];
   const dashUntil = isPlayer ? round.playerDashUntil : round.enemyDashUntil;
+  advanceTop(top, dt, dashUntil - round.elapsed, isPlayer);
+  top.spin += top.direction * (15 + top.hp * .16) * dt;
+  keepInside(top, true);
+}
+
+function advanceTop(top, dt, timeLeft, isPlayer) {
   top.stagger -= dt;
-  if (top.phase === 'dash' && round.elapsed >= dashUntil) top.phase = 'idle';
+  if (top.phase === 'dash' && timeLeft <= 0) top.phase = 'idle';
 
   let drag = 1;
   if (top.stagger > 0) {
     drag = Math.exp(-1.5 * dt);
   } else if (top.phase === 'dodge') {
-    const remaining = Math.max(0, dashUntil - round.elapsed);
+    const remaining = Math.max(0, timeLeft);
     drag = remaining / (remaining + dt);
     if (remaining === 0) top.phase = 'idle';
   } else if (top.phase === 'idle') {
@@ -238,8 +248,6 @@ function updateTop(top, dt) {
   top.vy *= drag;
   top.x += top.vx * dt;
   top.y += top.vy * dt;
-  top.spin += top.direction * (15 + top.hp * .16) * dt;
-  keepInside(top, true);
 }
 
 function keepInside(top, duringPlay = false) {
@@ -386,9 +394,75 @@ function planEnemyDash(player, enemy, move, playerAngle, playerPower) {
   const otherRoom = distanceToWall(enemy, otherAngle);
   const stoppingDistance = speed * (duration / 2 + FIXED_STEP);
   const usePreferred = preferredRoom >= stoppingDistance + DODGE_WALL_MARGIN || preferredRoom >= otherRoom;
-  const room = usePreferred ? preferredRoom : otherRoom;
+  return planDodge(enemy, usePreferred ? preferredAngle : otherAngle, move.power);
+}
+
+function planDodge(enemy, angle, power) {
+  const duration = dashDuration(power);
+  const room = distanceToWall(enemy, angle);
   const safeSpeed = Math.max(0, room - DODGE_WALL_MARGIN) / (duration / 2 + FIXED_STEP);
-  return { angle: usePreferred ? preferredAngle : otherAngle, speed: Math.min(speed, safeSpeed), duration, phase: 'dodge' };
+  return { angle, speed: Math.min(dashSpeed(power), safeSpeed), duration, phase: 'dodge' };
+}
+
+function mineArmDelay(mine) {
+  return mine.armsAt === Infinity && tops.some(top => touchesMine(top, mine, MINE_RADIUS)) ? MINE_ARM_DELAY : 0;
+}
+
+function mineRisk(enemy, dash, hazards) {
+  const top = { x: enemy.x, y: enemy.y, hp: enemy.hp };
+  launch(top, dash.angle, dash.speed, dash.phase);
+  const triggered = new Set();
+  let exposure = 0;
+  // Predict free movement and wall rebounds. A collision with the player can change this path.
+  for (let time = FIXED_STEP; ; time += FIXED_STEP) {
+    advanceTop(top, FIXED_STEP, dash.duration - time, false);
+    keepInside(top);
+    for (const { mine, delay } of hazards) {
+      if (time < delay || !touchesMine(top, mine, MINE_RADIUS)) continue;
+      triggered.add(mine);
+      exposure++;
+    }
+    if (time >= PLAYER_STRIKE_INTERVAL && Math.hypot(top.vx, top.vy) <= TURN_SETTLE_SPEED) break;
+  }
+  return { count: triggered.size, exposure };
+}
+
+function avoidMines(player, enemy, move, playerAngle, playerPower, weakSideMove) {
+  const preferred = planEnemyDash(player, enemy, move, playerAngle, playerPower);
+  if (!mines.length) return preferred;
+  const hazards = mines.map(mine => ({ mine, delay: mineArmDelay(mine) }));
+  let best = preferred;
+  let bestRisk = mineRisk(enemy, preferred, hazards);
+  if (!bestRisk.count) return best;
+
+  const forward = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+  const side = move.preferredSide ?? 1;
+  const offset = Math.PI * .56 * side;
+  const dodgePower = move.tactic === 'dodge' ? move.power : .14;
+  const alternatives = [];
+  if (move.tactic === 'lead' || (move.tactic === 'headOn' && weakSideMove)) {
+    const tactic = move.tactic === 'lead' ? 'headOn' : 'lead';
+    alternatives.push(planEnemyDash(player, enemy, { ...move, tactic }, playerAngle, playerPower));
+  }
+  alternatives.push(planDodge(enemy, forward + offset, dodgePower), planDodge(enemy, forward - offset, dodgePower));
+  if (move.tactic === 'dodge') {
+    alternatives.push(planEnemyDash(player, enemy, { tactic: 'headOn', power: .75 }, playerAngle, playerPower));
+  }
+  for (const degrees of [90, -90, 135, -135, 180, 45, -45, 0]) {
+    const angle = forward + side * degrees * Math.PI / 180;
+    alternatives.push(planDodge(enemy, angle, .1));
+  }
+  alternatives.push({ angle: forward, speed: 0, duration: 0, phase: 'idle' });
+
+  for (const dash of alternatives) {
+    const risk = mineRisk(enemy, dash, hazards);
+    if (!risk.count) return dash;
+    if (risk.count < bestRisk.count || (risk.count === bestRisk.count && risk.exposure < bestRisk.exposure)) {
+      best = dash;
+      bestRisk = risk;
+    }
+  }
+  return best;
 }
 
 function releaseDashes({playerDash, enemyDash}) {
@@ -400,9 +474,7 @@ function releaseDashes({playerDash, enemyDash}) {
   launch(enemy, enemyDash.angle, enemyDash.speed, enemyDash.phase);
   round.enemyDashUntil = round.elapsed + enemyDash.duration;
   round.nextStrike = round.elapsed + PLAYER_STRIKE_INTERVAL;
-  const mine = mines[mines.length - 1];
-  const grace = tops.some(top => touchesMine(top, mine, MINE_RADIUS)) ? MINE_ARM_DELAY : 0;
-  mine.armsAt = round.elapsed + grace;
+  if (lastMine?.armsAt === Infinity) lastMine.armsAt = round.elapsed + mineArmDelay(lastMine);
   round.resolvingTurn = true;
 }
 
@@ -413,7 +485,7 @@ function strike(angle, power, timedOut = false) {
   const weakSideMove = isWeakSideMove(player, enemy, angle, power);
   const opponentDistance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
   const move = chooseEnemyMove(weakSideMove, opponentDistance);
-  const enemyDash = planEnemyDash(player, enemy, move, angle, power);
+  const enemyDash = avoidMines(player, enemy, move, angle, power, weakSideMove);
   round.shotTime = null;
   pendingDash = { playerDash, enemyDash, remaining: PATH_PREVIEW_SECONDS };
   updateShotClock();
@@ -476,9 +548,25 @@ function showImpact(x, y, color, radius = 62) {
 }
 
 function placeMine() {
-  const angle = random(0, TAU);
-  const distance = Math.sqrt(Math.random()) * (WALL_RADIUS - MINE_RADIUS);
-  mines.push({ x: Math.cos(angle) * distance, y: Math.sin(angle) * distance, armsAt: Infinity });
+  let fallback = null;
+  let bestDistance = 0;
+  for (let i = 0; i < MINE_PLACEMENT_ATTEMPTS; i++) {
+    const angle = random(0, TAU);
+    const distance = Math.sqrt(Math.random()) * (WALL_RADIUS - MINE_RADIUS);
+    const mine = { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance, armsAt: Infinity };
+    const lastDistance = lastMine ? Math.hypot(mine.x - lastMine.x, mine.y - lastMine.y) : Infinity;
+    if (lastDistance < MINE_MIN_SPACING || mines.some(other =>
+      Math.hypot(mine.x - other.x, mine.y - other.y) < MINE_MIN_SPACING)) continue;
+    if (lastDistance > bestDistance) {
+      fallback = mine;
+      bestDistance = lastDistance;
+    }
+    if (lastDistance >= MINE_LAST_SPACING) break;
+  }
+  if (fallback) {
+    lastMine = fallback;
+    mines.push(lastMine);
+  }
 }
 
 function touchesMine(top, mine, radius) {
