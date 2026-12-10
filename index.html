@@ -94,7 +94,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.07</span>
+  <span class="version">a0.08</span>
 </main>
 <script>
 'use strict';
@@ -146,7 +146,6 @@ const MINE_BLAST_RADIUS = MINE_RADIUS * 1.5;
 const MINE_DAMAGE = 10;
 const MINE_ARM_DELAY = .28;
 const MINE_LAUNCH_SPEED = 780;
-const MINE_TURN_INTERVAL = 3;
 const MINE_MIN_SPACING = MINE_RADIUS * 2.5;
 const MINE_LAST_SPACING = MINE_RADIUS * 4;
 const MINE_PLACEMENT_ATTEMPTS = 96;
@@ -162,6 +161,7 @@ const random = (min, max) => min + Math.random() * (max - min);
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 
 let tops, round, mines, lastMine, sparks, hits, rings;
+let mineConfig = { interval: 3, count: 1 };
 let drawWidth = 0, drawHeight = 0, scale = 1, density = 1;
 let arenaCenterY = 0;
 let joystickRadius = 64;
@@ -186,6 +186,7 @@ function resetRound(started = false) {
   };
   mines = [];
   lastMine = null;
+  if (started) placeTurnMines();
   sparks = [];
   hits = [];
   rings = [];
@@ -474,7 +475,9 @@ function releaseDashes({playerDash, enemyDash}) {
   launch(enemy, enemyDash.angle, enemyDash.speed, enemyDash.phase);
   round.enemyDashUntil = round.elapsed + enemyDash.duration;
   round.nextStrike = round.elapsed + PLAYER_STRIKE_INTERVAL;
-  if (lastMine?.armsAt === Infinity) lastMine.armsAt = round.elapsed + mineArmDelay(lastMine);
+  for (const mine of mines) {
+    if (mine.armsAt === Infinity) mine.armsAt = round.elapsed + mineArmDelay(mine);
+  }
   round.resolvingTurn = true;
 }
 
@@ -547,6 +550,13 @@ function showImpact(x, y, color, radius = 62) {
   round.shake = reducedMotion.matches ? 0 : .18;
 }
 
+function placeTurnMines() {
+  if (round.turn % mineConfig.interval !== 0) return;
+  for (let i = 0; i < mineConfig.count; i++) {
+    if (!placeMine()) break;
+  }
+}
+
 function placeMine() {
   let fallback = null;
   let bestDistance = 0;
@@ -564,10 +574,10 @@ function placeMine() {
     }
     if (lastDistance >= MINE_LAST_SPACING) break;
   }
-  if (fallback) {
-    lastMine = fallback;
-    mines.push(lastMine);
-  }
+  if (!fallback) return false;
+  lastMine = fallback;
+  mines.push(lastMine);
+  return true;
 }
 
 function touchesMine(top, mine, radius) {
@@ -634,7 +644,7 @@ function step(dt) {
     }
     round.resolvingTurn = false;
     round.turn++;
-    if (round.turn % MINE_TURN_INTERVAL === 0) placeMine();
+    placeTurnMines();
     turnCounter.textContent = round.turn + '턴';
   }
 }
@@ -1009,6 +1019,29 @@ pauseMenu.addEventListener('close', () => {
 beginButton.addEventListener('click', () => resetRound(true));
 rematchButton.addEventListener('click', () => {
   if (round.over) resetRound(true);
+});
+document.addEventListener('keydown', event => {
+  if (event.code !== 'Space' && event.key !== ' ') return;
+  event.preventDefault();
+  if (event.repeat) return;
+
+  gesture = null;
+  const input = window.prompt(
+    '지뢰 설정 · 설치 주기와 개수를 입력하세요. 예: 3, 1 (3턴마다 1개). 개수를 0으로 하면 새 지뢰가 설치되지 않습니다.',
+    mineConfig.interval + ', ' + mineConfig.count
+  );
+  if (input !== null) {
+    const parts = input.match(/^\s*(\d+)(?:\s*,\s*|\s+)(\d+)\s*$/);
+    const interval = Number(parts?.[1]);
+    const count = Number(parts?.[2]);
+    if (Number.isSafeInteger(interval) && interval > 0 && Number.isSafeInteger(count)) {
+      mineConfig = { interval, count };
+    } else {
+      window.alert('설치 주기는 1 이상, 개수는 0 이상의 정수로 입력하세요. 예: 3, 1');
+    }
+  }
+  lastTime = undefined;
+  accumulator = 0;
 });
 canvas.addEventListener('pointerdown', event => {
   if (gesture || event.button !== 0 || !canStrike()) return;
