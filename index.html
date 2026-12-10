@@ -94,7 +94,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.03</span>
+  <span class="version">a0.04</span>
 </main>
 <script>
 'use strict';
@@ -141,6 +141,11 @@ const DODGE_MIN_DISTANCE = RADIUS * 3.5;
 const PLAYER_DASH_DRAG = 1.15;
 const IDLE_DRAG = 5.5;
 const TURN_SETTLE_SPEED = 8;
+const MINE_RADIUS = RADIUS;
+const MINE_BLAST_RADIUS = MINE_RADIUS * 1.5;
+const MINE_DAMAGE = 10;
+const MINE_ARM_DELAY = .28;
+const MINE_LAUNCH_SPEED = 780;
 const palette = [
   { light:'#a7efff', bright:'#64d5f4', mid:'#2d97b8', dark:'#174760', name:'교주의 팽이' },
   { light:'#ffceb4', bright:'#ff896b', mid:'#c75942', dark:'#623324', name:'칸타의 팽이' }
@@ -152,7 +157,7 @@ const hud = [
 const random = (min, max) => min + Math.random() * (max - min);
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 
-let tops, round, sparks, hits, rings;
+let tops, round, mines, sparks, hits, rings;
 let drawWidth = 0, drawHeight = 0, scale = 1, density = 1;
 let arenaCenterY = 0;
 let joystickRadius = 64;
@@ -166,7 +171,7 @@ function resetRound(started = false) {
     return {
       color, hp: MAX_HP, x: side * ARENA_RADIUS * .49, y: side * ARENA_RADIUS * .25,
       vx: 0, vy: 0, spin: random(0, TAU), direction: -side, phase: 'idle',
-      stagger: 0, trail: []
+      stagger: 0, fromMine: false, trail: []
     };
   });
   gesture = null;
@@ -175,6 +180,8 @@ function resetRound(started = false) {
     playerDashUntil: 0, nextStrike: 0, shotTime: started ? SHOT_WINDOW : null,
     over: false, freeze: 0, shake: 0, turn: 1, resolvingTurn: false
   };
+  mines = [];
+  if (started) placeMine();
   sparks = [];
   hits = [];
   rings = [];
@@ -249,12 +256,13 @@ function keepInside(top, duringPlay = false) {
     if (top.phase === 'dash' || top.phase === 'dodge') {
       top.phase = 'idle';
     }
-    if (duringPlay && outward >= WALL_DAMAGE_SPEED) {
+    if (duringPlay && (outward >= WALL_DAMAGE_SPEED || top.fromMine)) {
       const damage = outward >= WALL_DAMAGE_HIGH_SPEED ? 15 : outward >= WALL_DAMAGE_MEDIUM_SPEED ? 10 : 5;
       applyDamage(top, damage, top.x, '#ffcf82');
       updateHud();
       showImpact(top.x + nx * RADIUS, top.y + ny * RADIUS, '#ffb867');
     }
+    top.fromMine = false;
   }
 }
 
@@ -292,6 +300,7 @@ function launch(top, angle, speed, phase = 'dash') {
   top.vy = Math.sin(angle) * speed;
   top.phase = phase;
   top.stagger = 0;
+  top.fromMine = false;
   top.trail = [];
 }
 
@@ -391,6 +400,9 @@ function releaseDashes({playerDash, enemyDash}) {
   launch(enemy, enemyDash.angle, enemyDash.speed, enemyDash.phase);
   round.enemyDashUntil = round.elapsed + enemyDash.duration;
   round.nextStrike = round.elapsed + PLAYER_STRIKE_INTERVAL;
+  const mine = mines[mines.length - 1];
+  const grace = tops.some(top => touchesMine(top, mine, MINE_RADIUS)) ? MINE_ARM_DELAY : 0;
+  mine.armsAt = round.elapsed + grace;
   round.resolvingTurn = true;
 }
 
@@ -452,8 +464,8 @@ function applyDamage(top, damage, labelX, color) {
   hits.push({ x: labelX, y: top.y - 24, lost, color, life: .85 });
 }
 
-function showImpact(x, y, color) {
-  rings.push({ x, y, color, life: .37 });
+function showImpact(x, y, color, radius = 62) {
+  rings.push({ x, y, color, radius, life: .37 });
   for (let i = 0; i < 18; i++) {
     const angle = random(0, TAU);
     const speed = random(55, 270);
@@ -461,6 +473,34 @@ function showImpact(x, y, color) {
   }
   round.freeze = reducedMotion.matches ? 0 : .055;
   round.shake = reducedMotion.matches ? 0 : .18;
+}
+
+function placeMine() {
+  const angle = random(0, TAU);
+  const distance = Math.sqrt(Math.random()) * (WALL_RADIUS - MINE_RADIUS);
+  mines.push({ x: Math.cos(angle) * distance, y: Math.sin(angle) * distance, armsAt: Infinity });
+}
+
+function touchesMine(top, mine, radius) {
+  return top.hp > 0 && Math.hypot(top.x - mine.x, top.y - mine.y) <= radius + RADIUS;
+}
+
+function resolveMines() {
+  // Remove each mine before applying its blast so it can only trigger once.
+  for (let i = mines.length - 1; i >= 0; i--) {
+    const mine = mines[i];
+    if (round.elapsed < mine.armsAt || !tops.some(top => touchesMine(top, mine, MINE_RADIUS))) continue;
+    mines.splice(i, 1);
+    for (const top of tops) {
+      if (!touchesMine(top, mine, MINE_BLAST_RADIUS)) continue;
+      applyDamage(top, MINE_DAMAGE, top.x, '#ff9368');
+      launch(top, random(0, TAU), MINE_LAUNCH_SPEED, 'idle');
+      top.stagger = .72;
+      top.fromMine = true;
+    }
+    updateHud();
+    showImpact(mine.x, mine.y, '#ff9368', MINE_BLAST_RADIUS);
+  }
 }
 
 function step(dt) {
@@ -492,15 +532,20 @@ function step(dt) {
   }
   tops.forEach(top => updateTop(top, dt));
   if (tops.every(top => top.hp > 0)) collide();
+  if (round.resolvingTurn && tops.every(top => top.hp > 0)) resolveMines();
   for (const top of tops) {
     top.trail.push({ x: top.x, y: top.y });
     if (top.trail.length > 21) top.trail.shift();
   }
   if (round.resolvingTurn && round.elapsed >= round.nextStrike
       && tops.every(top => top.hp > 0 && Math.hypot(top.vx, top.vy) <= TURN_SETTLE_SPEED)) {
-    for (const top of tops) top.vx = top.vy = 0;
+    for (const top of tops) {
+      top.vx = top.vy = 0;
+      top.fromMine = false;
+    }
     round.resolvingTurn = false;
     round.turn++;
+    placeMine();
     turnCounter.textContent = round.turn + '턴';
   }
 }
@@ -730,6 +775,19 @@ function drawVignette() {
   ctx.restore();
 }
 
+function drawMines() {
+  ctx.save();
+  for (const mine of mines) {
+    ctx.setLineDash([4, 5]);
+    oval(mine.x, mine.y, MINE_BLAST_RADIUS, MINE_BLAST_RADIUS, null, '#ff956ca6', 1.5);
+    ctx.setLineDash([]);
+    oval(mine.x, mine.y, MINE_RADIUS, MINE_RADIUS, '#d04c2b38', '#ff986f', 2);
+    oval(mine.x, mine.y, 10, 10, '#592b23', '#ff986f', 2);
+    oval(mine.x, mine.y, 3, 3, '#ffe2b6');
+  }
+  ctx.restore();
+}
+
 function draw() {
   ctx.setTransform(density, 0, 0, density, 0, 0);
   ctx.clearRect(0, 0, drawWidth, drawHeight);
@@ -739,9 +797,10 @@ function draw() {
   ctx.translate(drawWidth / 2 + Math.sin(round.elapsed * 123) * shake, arenaCenterY);
   ctx.scale(scale, scale);
   drawArena();
+  drawMines();
   for (const ring of rings) {
     ctx.globalAlpha = ring.life / .37;
-    const radius = 13 + (1 - ctx.globalAlpha) * 49;
+    const radius = 13 + (1 - ctx.globalAlpha) * (ring.radius - 13);
     oval(ring.x, ring.y, radius, radius, null, ring.color, 2);
   }
   ctx.globalAlpha = 1;
