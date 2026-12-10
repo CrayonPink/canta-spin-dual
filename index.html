@@ -127,7 +127,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.13</span>
+  <span class="version">a0.14</span>
 </main>
 <script>
 'use strict';
@@ -155,6 +155,7 @@ const TAU = Math.PI * 2;
 const VICTORY_LOBBY_DELAY = 1400;
 const DEMO_TURN_DELAY = .5;
 const MAX_HP = 100;
+const DEFAULT_TURN_LIMIT = 24;
 const RADIUS = 26;
 const ARENA_RADIUS = 225;
 const WALL_RADIUS = ARENA_RADIUS - RADIUS - 6;
@@ -181,15 +182,6 @@ const HEALTH_ITEM_INTERVAL = 3;
 const HEALTH_ITEM_RADIUS = 14;
 const HEALTH_ITEM_GAIN = 15;
 const HEALTH_ITEM_COLOR = '#a6efbb';
-const MINE_RADIUS = RADIUS;
-const MINE_BLAST_RADIUS = MINE_RADIUS * 1.5;
-const MINE_ESCAPE_CLEARANCE = RADIUS * 1.25;
-const MINE_DAMAGE = 10;
-const MINE_ARM_DELAY = .28;
-const MINE_LAUNCH_SPEED = 780;
-const MINE_MIN_SPACING = MINE_RADIUS * 2.5;
-const MINE_LAST_SPACING = MINE_RADIUS * 4;
-const MINE_PLACEMENT_ATTEMPTS = 96;
 const palette = [
   { light:'#a7efff', bright:'#64d5f4', mid:'#2d97b8', dark:'#174760', name:'교주의 팽이' },
   { light:'#ffceb4', bright:'#ff896b', mid:'#c75942', dark:'#623324', name:'칸타의 팽이' }
@@ -201,8 +193,8 @@ const hud = [
 const random = (min, max) => min + Math.random() * (max - min);
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 
-let tops, round, mines, lastMine, sparks, hits, rings;
-let mineConfig = { interval: 3, count: 0 };
+let tops, round, sparks, hits, rings;
+let turnLimit = DEFAULT_TURN_LIMIT;
 let drawWidth = 0, drawHeight = 0, scale = 1, density = 1;
 let arenaCenterY = 0;
 let joystickRadius = 64;
@@ -218,7 +210,7 @@ function resetRound(started = false) {
     return {
       color, hp: MAX_HP, x: side * ARENA_RADIUS * .49, y: side * ARENA_RADIUS * .25,
       vx: 0, vy: 0, spin: random(0, TAU), direction: -side, phase: 'idle',
-      stagger: 0, fromMine: false, trail: []
+      stagger: 0, trail: []
     };
   });
   gesture = null;
@@ -228,9 +220,6 @@ function resetRound(started = false) {
     over: false, freeze: 0, shake: 0, turn: 1, resolvingTurn: false,
     healthItem: started ? { x: 0, y: 0 } : null
   };
-  mines = [];
-  lastMine = null;
-  if (started) placeTurnMines();
   sparks = [];
   hits = [];
   rings = [];
@@ -279,12 +268,7 @@ function finish() {
 function updateTop(top, dt) {
   const isPlayer = top === tops[0];
   const dashUntil = isPlayer ? round.playerDashUntil : round.enemyDashUntil;
-  advanceTop(top, dt, dashUntil - round.elapsed, isPlayer || !round.started);
-  top.spin += top.direction * (15 + top.hp * .16) * dt;
-  keepInside(top, true);
-}
-
-function advanceTop(top, dt, timeLeft, isPlayer) {
+  const timeLeft = dashUntil - round.elapsed;
   top.stagger -= dt;
   if (top.phase === 'dash' && timeLeft <= 0) top.phase = 'idle';
 
@@ -297,16 +281,18 @@ function advanceTop(top, dt, timeLeft, isPlayer) {
     if (remaining === 0) top.phase = 'idle';
   } else if (top.phase === 'idle') {
     drag = Math.exp(-IDLE_DRAG * dt);
-  } else if (isPlayer) {
+  } else if (isPlayer || !round.started) {
     drag = Math.exp(-PLAYER_DASH_DRAG * dt);
   }
   top.vx *= drag;
   top.vy *= drag;
   top.x += top.vx * dt;
   top.y += top.vy * dt;
+  top.spin += top.direction * (15 + top.hp * .16) * dt;
+  keepInside(top);
 }
 
-function keepInside(top, duringPlay = false) {
+function keepInside(top) {
   const distance = Math.hypot(top.x, top.y);
   if (distance <= WALL_RADIUS) return;
   const nx = top.x / distance;
@@ -320,13 +306,12 @@ function keepInside(top, duringPlay = false) {
     if (top.phase === 'dash' || top.phase === 'dodge') {
       top.phase = 'idle';
     }
-    if (duringPlay && (outward >= WALL_DAMAGE_SPEED || top.fromMine)) {
+    if (outward >= WALL_DAMAGE_SPEED) {
       const damage = outward >= WALL_DAMAGE_HIGH_SPEED ? 15 : outward >= WALL_DAMAGE_MEDIUM_SPEED ? 10 : 5;
       applyDamage(top, damage, top.x, '#ffcf82');
       updateHud();
       showImpact(top.x + nx * RADIUS, top.y + ny * RADIUS, '#ffb867');
     }
-    top.fromMine = false;
   }
 }
 
@@ -364,7 +349,6 @@ function launch(top, angle, speed, phase = 'dash') {
   top.vy = Math.sin(angle) * speed;
   top.phase = phase;
   top.stagger = 0;
-  top.fromMine = false;
   top.trail = [];
 }
 
@@ -470,88 +454,6 @@ function planDodge(enemy, angle, power, travelLimit = Infinity) {
   return { angle, speed: Math.min(dashSpeed(power), safeSpeed), duration, phase: 'dodge' };
 }
 
-function mineArmDelay(mine) {
-  return mine.armsAt === Infinity && tops.some(top => touchesMine(top, mine, MINE_RADIUS)) ? MINE_ARM_DELAY : 0;
-}
-
-function mineRisk(enemy, dash, hazards) {
-  const top = { x: enemy.x, y: enemy.y, hp: enemy.hp };
-  launch(top, dash.angle, dash.speed, dash.phase);
-  const triggered = new Set();
-  let exposure = 0;
-  // Predict free movement and wall rebounds. A collision with the player can change this path.
-  for (let time = FIXED_STEP; ; time += FIXED_STEP) {
-    advanceTop(top, FIXED_STEP, dash.duration - time, false);
-    keepInside(top);
-    for (const { mine, delay } of hazards) {
-      if (time < delay || !touchesMine(top, mine, MINE_RADIUS)) continue;
-      triggered.add(mine);
-      exposure++;
-    }
-    if (time >= PLAYER_STRIKE_INTERVAL && Math.hypot(top.vx, top.vy) <= TURN_SETTLE_SPEED) break;
-  }
-  let clearance = Infinity;
-  for (const { mine } of hazards) {
-    const gap = Math.hypot(top.x - mine.x, top.y - mine.y) - MINE_RADIUS - RADIUS;
-    clearance = Math.min(clearance, gap);
-  }
-  return { count: triggered.size, exposure, clearance };
-}
-
-function avoidMines(player, enemy, move, playerAngle, playerPower, weakSideMove) {
-  const preferred = planEnemyDash(player, enemy, move, playerAngle, playerPower);
-  if (!mines.length) return preferred;
-  const hazards = mines.map(mine => ({ mine, delay: mineArmDelay(mine) }));
-  let best = preferred;
-  let bestRisk = mineRisk(enemy, preferred, hazards);
-  if (!bestRisk.count && bestRisk.clearance >= MINE_ESCAPE_CLEARANCE) return best;
-
-  const forward = Math.atan2(player.y - enemy.y, player.x - enemy.x);
-  const side = move.preferredSide ?? 1;
-  const offset = Math.PI * .56 * side;
-  const dodgePower = move.tactic === 'dodge' ? move.power : .14;
-  const alternatives = [];
-  if (move.tactic === 'lead' || (move.tactic === 'headOn' && weakSideMove)) {
-    const tactic = move.tactic === 'lead' ? 'headOn' : 'lead';
-    alternatives.push(planEnemyDash(player, enemy, { ...move, tactic }, playerAngle, playerPower));
-  }
-  alternatives.push(planDodge(enemy, forward + offset, dodgePower), planDodge(enemy, forward - offset, dodgePower));
-  if (move.tactic === 'dodge' || move.tactic === 'item') {
-    alternatives.push(planEnemyDash(player, enemy, { tactic: 'headOn', power: .75 }, playerAngle, playerPower));
-  }
-  // Aim through the middle of gaps that leave room for the whole top.
-  const minimumGap = (MINE_RADIUS + RADIUS) * 2;
-  for (let i = 0; i < mines.length; i++) {
-    const a = mines[i];
-    for (let j = i + 1; j < mines.length; j++) {
-      const b = mines[j];
-      const gap = Math.hypot(a.x - b.x, a.y - b.y);
-      if (gap <= minimumGap || gap > minimumGap + RADIUS * 2) continue;
-      const dx = (a.x + b.x) / 2 - enemy.x;
-      const dy = (a.y + b.y) / 2 - enemy.y;
-      const distance = Math.hypot(dx, dy);
-      if (distance > dashSpeed(.8) * dashDuration(.8) / 2) continue;
-      alternatives.push(planDodge(enemy, Math.atan2(dy, dx), .8, distance + RADIUS * 3));
-    }
-  }
-  for (let i = 0; i < 24; i++) {
-    const angle = forward + side * i * TAU / 24;
-    alternatives.push(planDodge(enemy, angle, .25), planDodge(enemy, angle, .8));
-  }
-  alternatives.push({ angle: forward, speed: 0, duration: 0, phase: 'idle' });
-
-  for (const dash of alternatives) {
-    const risk = mineRisk(enemy, dash, hazards);
-    if (!risk.count && risk.clearance >= MINE_ESCAPE_CLEARANCE) return dash;
-    if (risk.count < bestRisk.count || (risk.count === bestRisk.count &&
-      (risk.count ? risk.exposure < bestRisk.exposure : risk.clearance > bestRisk.clearance))) {
-      best = dash;
-      bestRisk = risk;
-    }
-  }
-  return best;
-}
-
 function releaseDashes({playerDash, enemyDash}) {
   const [player, enemy] = tops;
   if (playerDash) {
@@ -561,9 +463,6 @@ function releaseDashes({playerDash, enemyDash}) {
   launch(enemy, enemyDash.angle, enemyDash.speed, enemyDash.phase);
   round.enemyDashUntil = round.elapsed + enemyDash.duration;
   round.nextStrike = round.elapsed + PLAYER_STRIKE_INTERVAL;
-  for (const mine of mines) {
-    if (mine.armsAt === Infinity) mine.armsAt = round.elapsed + mineArmDelay(mine);
-  }
   round.resolvingTurn = true;
 }
 
@@ -579,7 +478,7 @@ function strike(angle, power, timedOut = false) {
     const end = { x: player.x + Math.cos(angle) * distance, y: player.y + Math.sin(angle) * distance };
     move.rushItem = Number.isFinite(healthItemContactTime(player, end, round.healthItem)) && Math.random() < .5;
   }
-  const enemyDash = avoidMines(player, enemy, move, angle, power, weakSideMove);
+  const enemyDash = planEnemyDash(player, enemy, move, angle, power);
   round.shotTime = null;
   pendingDash = { playerDash, enemyDash, remaining: PATH_PREVIEW_SECONDS };
   updateShotClock();
@@ -630,8 +529,8 @@ function applyDamage(top, damage, labelX, color) {
   hits.push({ x: labelX, y: top.y - 24, text: '−' + lost, color, life: .85 });
 }
 
-function showImpact(x, y, color, radius = 62) {
-  rings.push({ x, y, color, radius, life: .37 });
+function showImpact(x, y, color) {
+  rings.push({ x, y, color, life: .37 });
   for (let i = 0; i < 18; i++) {
     const angle = random(0, TAU);
     const speed = random(55, 270);
@@ -639,60 +538,6 @@ function showImpact(x, y, color, radius = 62) {
   }
   round.freeze = reducedMotion.matches ? 0 : .055;
   round.shake = reducedMotion.matches ? 0 : .18;
-}
-
-function placeTurnMines() {
-  if (round.turn % mineConfig.interval !== 0) return;
-  for (let i = 0; i < mineConfig.count; i++) {
-    if (!placeMine()) break;
-  }
-}
-
-function placeMine() {
-  let fallback = null;
-  let bestDistance = 0;
-  for (let i = 0; i < MINE_PLACEMENT_ATTEMPTS; i++) {
-    const angle = random(0, TAU);
-    const distance = Math.sqrt(Math.random()) * (WALL_RADIUS - MINE_RADIUS);
-    const mine = { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance, armsAt: Infinity };
-    if (tops.some(top => touchesMine(top, mine, MINE_BLAST_RADIUS))) continue;
-    const item = round.healthItem;
-    if (item && Math.hypot(item.x - mine.x, item.y - mine.y) <= MINE_BLAST_RADIUS + HEALTH_ITEM_RADIUS) continue;
-    const lastDistance = lastMine ? Math.hypot(mine.x - lastMine.x, mine.y - lastMine.y) : Infinity;
-    if (lastDistance < MINE_MIN_SPACING || mines.some(other =>
-      Math.hypot(mine.x - other.x, mine.y - other.y) < MINE_MIN_SPACING)) continue;
-    if (lastDistance > bestDistance) {
-      fallback = mine;
-      bestDistance = lastDistance;
-    }
-    if (lastDistance >= MINE_LAST_SPACING) break;
-  }
-  if (!fallback) return false;
-  lastMine = fallback;
-  mines.push(lastMine);
-  return true;
-}
-
-function touchesMine(top, mine, radius) {
-  return top.hp > 0 && Math.hypot(top.x - mine.x, top.y - mine.y) <= radius + RADIUS;
-}
-
-function resolveMines() {
-  // Remove each mine before applying its blast so it can only trigger once.
-  for (let i = mines.length - 1; i >= 0; i--) {
-    const mine = mines[i];
-    if (round.elapsed < mine.armsAt || !tops.some(top => touchesMine(top, mine, MINE_RADIUS))) continue;
-    mines.splice(i, 1);
-    for (const top of tops) {
-      if (!touchesMine(top, mine, MINE_BLAST_RADIUS)) continue;
-      applyDamage(top, MINE_DAMAGE, top.x, '#ff9368');
-      launch(top, random(0, TAU), MINE_LAUNCH_SPEED, 'idle');
-      top.stagger = .72;
-      top.fromMine = true;
-    }
-    updateHud();
-    showImpact(mine.x, mine.y, '#ff9368', MINE_BLAST_RADIUS);
-  }
 }
 
 function placeTurnHealthItem() {
@@ -719,14 +564,9 @@ function placeTurnHealthItem() {
   const rightStart = Math.max(low, minOffset);
   const right = Math.max(0, high - rightStart);
   if (left + right <= 0) return;
-  for (let i = 0; i < 48; i++) {
-    const sample = random(0, left + right);
-    const offset = sample < left ? low + sample : rightStart + sample - left;
-    const item = { x: midX + dx * offset, y: midY + dy * offset };
-    if (mines.some(mine => Math.hypot(item.x - mine.x, item.y - mine.y) <= MINE_BLAST_RADIUS + HEALTH_ITEM_RADIUS)) continue;
-    round.healthItem = item;
-    return;
-  }
+  const sample = random(0, left + right);
+  const offset = sample < left ? low + sample : rightStart + sample - left;
+  round.healthItem = { x: midX + dx * offset, y: midY + dy * offset };
 }
 
 function healthItemContactTime(start, end, item) {
@@ -806,24 +646,23 @@ function step(dt) {
   tops.forEach(top => updateTop(top, dt));
   if (itemStarts) collectHealthItem(itemStarts);
   if (tops.every(top => top.hp > 0)) collide();
-  if (round.resolvingTurn && tops.every(top => top.hp > 0)) resolveMines();
   for (const top of tops) {
     top.trail.push({ x: top.x, y: top.y });
     if (top.trail.length > 21) top.trail.shift();
   }
   if (round.resolvingTurn && round.elapsed >= round.nextStrike
       && tops.every(top => top.hp > 0 && Math.hypot(top.vx, top.vy) <= TURN_SETTLE_SPEED)) {
-    for (const top of tops) {
-      top.vx = top.vy = 0;
-      top.fromMine = false;
-    }
+    for (const top of tops) top.vx = top.vy = 0;
     round.resolvingTurn = false;
-    round.turn++;
     if (!round.started) {
       round.nextStrike = round.elapsed + DEMO_TURN_DELAY;
       return;
     }
-    placeTurnMines();
+    if (round.turn >= turnLimit) {
+      finish();
+      return;
+    }
+    round.turn++;
     placeTurnHealthItem();
     turnCounter.textContent = round.turn + '턴';
   }
@@ -1054,19 +893,6 @@ function drawVignette() {
   ctx.restore();
 }
 
-function drawMines() {
-  ctx.save();
-  for (const mine of mines) {
-    ctx.setLineDash([4, 5]);
-    oval(mine.x, mine.y, MINE_BLAST_RADIUS, MINE_BLAST_RADIUS, null, '#ff956ca6', 1.5);
-    ctx.setLineDash([]);
-    oval(mine.x, mine.y, MINE_RADIUS, MINE_RADIUS, '#d04c2b38', '#ff986f', 2);
-    oval(mine.x, mine.y, 10, 10, '#592b23', '#ff986f', 2);
-    oval(mine.x, mine.y, 3, 3, '#ffe2b6');
-  }
-  ctx.restore();
-}
-
 function drawHealthItem() {
   const item = round.healthItem;
   if (!item) return;
@@ -1087,11 +913,10 @@ function draw() {
   ctx.translate(drawWidth / 2 + Math.sin(round.elapsed * 123) * shake, arenaCenterY);
   ctx.scale(scale, scale);
   drawArena();
-  drawMines();
   drawHealthItem();
   for (const ring of rings) {
     ctx.globalAlpha = ring.life / .37;
-    const radius = 13 + (1 - ctx.globalAlpha) * (ring.radius - 13);
+    const radius = 13 + (1 - ctx.globalAlpha) * 49;
     oval(ring.x, ring.y, radius, radius, null, ring.color, 2);
   }
   ctx.globalAlpha = 1;
@@ -1217,23 +1042,18 @@ rematchButton.addEventListener('click', () => {
 document.addEventListener('keydown', event => {
   if (event.code !== 'Space' && event.key !== ' ') return;
   if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return;
-  if (event.target === beginButton) return;
   event.preventDefault();
   if (event.repeat) return;
 
   gesture = null;
-  const input = window.prompt(
-    '지뢰 설정 · 설치 주기(턴), 한 번에 설치할 개수를 입력하세요. 예: 3, 1 (3턴마다 1개). 개수를 0으로 하면 새 지뢰가 설치되지 않습니다.',
-    mineConfig.interval + ', ' + mineConfig.count
-  );
+  const input = window.prompt('턴 제한 설정 · 최대 턴 수를 입력하세요.', String(turnLimit));
   if (input !== null) {
-    const parts = input.match(/^\s*(\d+)(?:\s*,\s*|\s+)(\d+)\s*$/);
-    const interval = Number(parts?.[1]);
-    const count = Number(parts?.[2]);
-    if (Number.isSafeInteger(interval) && interval > 0 && Number.isSafeInteger(count)) {
-      mineConfig = { interval, count };
+    const value = input.trim();
+    const limit = Number(value);
+    if (/^\d+$/.test(value) && Number.isSafeInteger(limit) && limit >= 1) {
+      turnLimit = limit;
     } else {
-      window.alert('설치 주기는 1 이상, 개수는 0 이상의 정수로 입력하세요. 예: 3, 1');
+      window.alert('턴 제한은 1 이상의 정수로 입력하세요.');
     }
   }
   lastTime = undefined;
