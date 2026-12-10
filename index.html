@@ -127,7 +127,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.11</span>
+  <span class="version">a0.12</span>
 </main>
 <script>
 'use strict';
@@ -198,7 +198,7 @@ const random = (min, max) => min + Math.random() * (max - min);
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 
 let tops, round, mines, lastMine, sparks, hits, rings;
-let mineConfig = { interval: 3, count: 1 };
+let mineConfig = { interval: 3, count: 0 };
 let drawWidth = 0, drawHeight = 0, scale = 1, density = 1;
 let arenaCenterY = 0;
 let joystickRadius = 64;
