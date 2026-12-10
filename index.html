@@ -38,6 +38,43 @@ canvas{width:100%;height:100%;display:block;touch-action:none;user-select:none;-
 .result[hidden]{display:none}
 .result strong:not([hidden]){font-size:clamp(28px,9vh,70px);font-weight:950;letter-spacing:-.08em;text-shadow:0 3px 20px #10141b}
 .result button{margin-top:8px}
+.result button[hidden]{display:none}
+.stage[data-screen="lobby"] > canvas,.stage[data-screen="lobby"] > .score{visibility:hidden}
+.lobby{position:absolute;inset:0;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto;align-items:center;padding:var(--hud-top) var(--hud-right) max(18px,5dvh) var(--hud-left);color:#284a50;background:radial-gradient(ellipse at 50% 27%,#f8ffdf 0,transparent 57%),repeating-linear-gradient(90deg,#d9f3d9 0 28px,#e2f7de 28px 56px)}
+.lobby[hidden]{display:none}
+.lobby-header{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:clamp(4px,1.2vw,13px)}
+.lobby-heading,.lobby-wallet{display:flex;align-items:center;gap:clamp(4px,1vw,12px)}
+.lobby-heading h1{margin:0;color:#29464b;font-size:clamp(15px,3.3vw,40px);font-weight:950;letter-spacing:-.07em;line-height:1.08;text-wrap:balance;text-shadow:0 2px #fff9db}
+.lobby-wallet{gap:clamp(4px,.8vw,10px)}
+.lobby-icon,.lobby-currency{display:flex;align-items:center;justify-content:center;flex:none;min-height:0;height:clamp(30px,6.8dvh,49px);padding:0;border:2px solid #3c7169;color:#264f4b;background:#f7ffdd;box-shadow:0 3px #46817355;cursor:default}
+.lobby-icon{aspect-ratio:1;border-radius:15px;background:#b8edb9}
+.lobby-currency{gap:clamp(3px,.6vw,8px);border-radius:999px;padding-inline:clamp(4px,1vw,13px);min-width:clamp(39px,7.7vw,102px);font-weight:900}
+.lobby-icon:disabled,.lobby-currency:disabled{opacity:1}
+.lobby-back::before{content:"";width:24%;aspect-ratio:1;border:solid currentColor;border-width:0 0 3px 3px;transform:translateX(20%) rotate(45deg)}
+.lobby-home::before{content:"";width:48%;aspect-ratio:1;background:currentColor;clip-path:polygon(50% 0,100% 44%,91% 44%,91% 100%,58% 100%,58% 69%,42% 69%,42% 100%,9% 100%,9% 44%,0 44%)}
+.coin-icon,.leaf-icon{width:clamp(13px,2.4vw,25px);aspect-ratio:1;flex:none}
+.coin-icon{border:2px solid #ac651f;border-radius:50%;background:radial-gradient(circle,#ffe879 30%,#ffc24f 32% 54%,#ffe28b 56%);box-shadow:inset 0 -2px #ec982b}
+.leaf-icon{border:1.5px solid #356e70;border-radius:80% 22% 70% 27%;transform:rotate(-16deg);background:linear-gradient(140deg,#fcffd4 15%,#aeeac3 47%,#64cecf 48%,#85aee8 85%);box-shadow:inset -2px -2px #417b9d42}
+.banquet-art{position:relative;width:min(82vw,117dvh,760px);aspect-ratio:1.82;justify-self:center;align-self:center;pointer-events:none}
+.banquet-arch{position:absolute;inset:1% 17% 5%;overflow:hidden;border:clamp(4px,1.1dvh,11px) solid #fff5cb;border-radius:50% 50% 12% 12% / 65% 65% 10% 10%;background:radial-gradient(ellipse at 50% 35%,#fff4bd,transparent 63%),linear-gradient(#b9ecd3,#88cfbf);box-shadow:0 0 0 2px #9ccf9a,0 10px 0 #7eac7a32,inset 0 0 0 2px #a7c89a}
+.banquet-arch::before,.banquet-arch::after{content:"";position:absolute;inset:0 79% 28% -10%;border-radius:0 0 80% 0;background:repeating-linear-gradient(110deg,#f89a93 0 18px,#fbc2a6 18px 34px);box-shadow:4px 2px #d9797844}
+.banquet-arch::after{inset:0 -10% 28% 79%;transform:scaleX(-1)}
+.banquet-glow{position:absolute;inset:12% 42% 55%;border-radius:50%;background:radial-gradient(ellipse,#fffce9,transparent 70%)}
+.banquet-bunting{position:absolute;top:13%;left:23%;width:54%;height:21%;display:flex;align-items:center;justify-content:space-around;border-bottom:2px solid #fff9df;border-radius:0 0 50% 50%;transform:rotate(-5deg)}
+.banquet-bunting i{width:10%;height:50%;translate:0 65%;background:#f8a0a0;clip-path:polygon(0 0,100% 0,50% 100%)}
+.banquet-bunting i:nth-child(2n){align-self:end;background:#ffe185}
+.banquet-bunting i:nth-child(3n){background:#91c7ef}
+.banquet-table{position:absolute;left:21%;right:21%;top:59%;bottom:12%;border:2px solid #bd6b69;border-radius:19% 19% 14% 14% / 38% 38% 17% 17%;background:repeating-linear-gradient(90deg,#f8ada5 0 13%,#f5a29b 13% 25%);box-shadow:0 10px #748c7552,inset 0 -5px #db817e}
+.banquet-table::before{content:"";position:absolute;inset:-14% -7% 55%;border:2px solid #bd6b69;border-radius:50%;background:#fff1ce;box-shadow:0 5px #e68d83}
+.banquet-table i{position:absolute;top:-1%;width:21%;height:27%;border:2px solid #b37c6f;border-radius:50%;background:radial-gradient(ellipse,#fff5e1 49%,#efba95 51% 58%,#fff9dd 60%);transform:rotate(-5deg)}
+.banquet-table i:first-child{left:10%}.banquet-table i:nth-child(2){left:40%;top:-7%}.banquet-table i:last-child{right:10%;transform:rotate(5deg)}
+.banquet-spark{position:absolute;width:7%;aspect-ratio:1;background:#fff2a7;clip-path:polygon(50% 0,62% 36%,100% 50%,62% 64%,50% 100%,38% 64%,0 50%,38% 36%);filter:drop-shadow(0 2px #e9bc77)}
+.banquet-spark.one{left:7%;top:28%;transform:rotate(14deg)}.banquet-spark.two{right:8%;top:38%;width:5%;background:#f9a8a4}.banquet-spark.three{right:14%;top:13%;width:3.5%}
+.lobby-start{justify-self:center;z-index:1;min-height:clamp(44px,10.3dvh,82px);padding:0 clamp(35px,7vw,90px);border:clamp(2px,.45dvh,4px) solid #a84d5d;border-radius:999px;background:linear-gradient(#ffb5a0,#f88e86 54%,#ee7880);color:#492f3b;font-size:clamp(20px,5.6dvh,43px);font-weight:950;letter-spacing:-.07em;text-shadow:0 1px #ffd8be;box-shadow:0 5px #a84d5d,inset 0 2px #ffe2ba,0 10px 14px #77492f32}
+.lobby-start:hover{background:linear-gradient(#ffceb0,#ff9a90 54%,#f58488)}
+.lobby-start:active{transform:translateY(3px);box-shadow:0 2px #a84d5d,inset 0 2px #ffe2ba}
+.stage[data-screen="lobby"] .version{color:#29464b;z-index:2}
+@media(max-height:300px){.banquet-art{width:min(78vw,95dvh)}.lobby-header{padding-block:0}}
 button{min-height:54px;padding:0 clamp(16px,3.5vw,26px);border-radius:8px;border:1px solid #4a4f57;background:#242930;white-space:nowrap;touch-action:manipulation}
 button:hover{background:#343b44}
 button:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -66,7 +103,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </style>
 </head>
 <body>
-<main class="stage" aria-label="칸타 팽이 대전">
+<main class="stage" aria-label="칸타 팽이 대전" data-screen="lobby">
   <canvas id="arena" aria-label="경기장. 터치한 곳을 기준으로 원하는 방향으로 밀었다 놓으면 두 팽이가 돌진합니다."></canvas>
   <section class="score" aria-label="대전 현황">
     <div class="score-leading">
@@ -87,14 +124,32 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     </div>
     <p id="fullscreenStatus" class="fullscreen-status" role="status"></p>
   </dialog>
-  <div id="ready" class="result">
-    <button id="begin" class="primary">게임 시작</button>
-  </div>
+  <section id="lobby" class="lobby" aria-labelledby="lobbyTitle">
+    <header class="lobby-header">
+      <div class="lobby-heading">
+        <button type="button" class="lobby-icon lobby-back" aria-label="뒤로 가기" disabled></button>
+        <h1 id="lobbyTitle">연회장 탈환 대작전!</h1>
+      </div>
+      <div class="lobby-wallet" aria-label="보유 재화와 홈">
+        <button type="button" class="lobby-currency" aria-label="코인 0" disabled><span class="coin-icon" aria-hidden="true"></span>0</button>
+        <button type="button" class="lobby-currency" aria-label="엘리프 0" disabled><span class="leaf-icon" aria-hidden="true"></span>0</button>
+        <button type="button" class="lobby-icon lobby-home" aria-label="홈" disabled></button>
+      </div>
+    </header>
+    <div class="banquet-art" aria-hidden="true">
+      <div class="banquet-arch"></div>
+      <div class="banquet-glow"></div>
+      <div class="banquet-bunting"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <span class="banquet-spark one"></span><span class="banquet-spark two"></span><span class="banquet-spark three"></span>
+      <div class="banquet-table"><i></i><i></i><i></i></div>
+    </div>
+    <button id="begin" type="button" class="lobby-start">경기 시작!</button>
+  </section>
   <div id="result" class="result" hidden>
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.09</span>
+  <span class="version">a0.10</span>
 </main>
 <script>
 'use strict';
@@ -105,7 +160,7 @@ const fullscreenButton = document.querySelector('#fullscreen');
 const fullscreenStatus = document.querySelector('#fullscreenStatus');
 const score = document.querySelector('.score');
 const ctx = canvas.getContext('2d');
-const ready = document.querySelector('#ready');
+const lobby = document.querySelector('#lobby');
 const beginButton = document.querySelector('#begin');
 const pauseButton = document.querySelector('#pause');
 const pauseMenu = document.querySelector('#pauseMenu');
@@ -118,6 +173,7 @@ const shotSeconds = document.querySelector('#shotSeconds');
 const turnCounter = document.querySelector('#turnCounter');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const TAU = Math.PI * 2;
+const VICTORY_LOBBY_DELAY = 1400;
 const MAX_HP = 100;
 const RADIUS = 26;
 const ARENA_RADIUS = 225;
@@ -169,7 +225,9 @@ let joystickRadius = 64;
 let lastTime, accumulator = 0;
 let gesture = null;
 let pendingDash = null;
+let lobbyReturnTimer;
 function resetRound(started = false) {
+  clearTimeout(lobbyReturnTimer);
   pendingDash = null;
   tops = palette.map((color, index) => {
     const side = index ? 1 : -1;
@@ -193,8 +251,10 @@ function resetRound(started = false) {
   rings = [];
   accumulator = 0;
   lastTime = undefined;
-  ready.hidden = started;
+  lobby.hidden = started;
+  stage.dataset.screen = started ? 'match' : 'lobby';
   result.hidden = true;
+  rematchButton.hidden = false;
   turnCounter.hidden = !started;
   turnCounter.textContent = '1턴';
   pauseButton.disabled = !started;
@@ -219,7 +279,14 @@ function finish() {
   verdict.textContent = winner === blue ? '승리' : winner === red ? '패배' : '무승부';
   verdict.style.color = winner?.color.light || '#f3eee2';
   pauseButton.disabled = true;
+  rematchButton.hidden = winner === blue;
   result.hidden = false;
+  if (winner === blue) {
+    lobbyReturnTimer = setTimeout(() => {
+      resetRound();
+      beginButton.focus({ preventScroll: true });
+    }, VICTORY_LOBBY_DELAY);
+  }
 }
 
 function updateTop(top, dt) {
@@ -1046,6 +1113,7 @@ rematchButton.addEventListener('click', () => {
 document.addEventListener('keydown', event => {
   if (event.code !== 'Space' && event.key !== ' ') return;
   if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return;
+  if (event.target === beginButton) return;
   event.preventDefault();
   if (event.repeat) return;
 
