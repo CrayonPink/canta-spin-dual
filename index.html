@@ -95,8 +95,8 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
       <div id="shotClock" class="shot-clock" role="timer" aria-label="팽이를 치기까지 남은 초" aria-hidden="true"><strong id="shotSeconds" hidden>10</strong></div>
       <span id="turnCounter" class="turn-counter" hidden></span>
     </div>
-    <div class="fighter"><div class="fighter-head"><span class="name">교주의 팽이</span><span id="blueHp" class="hp">100 HP</span></div><div class="track"><div id="blueFill" class="fill"></div></div></div>
-    <div class="fighter red"><div class="fighter-head"><span class="name">칸타의 팽이</span><span id="redHp" class="hp">100 HP</span></div><div class="track"><div id="redFill" class="fill"></div></div></div>
+    <div class="fighter"><div class="fighter-head"><span class="name">교주의 팽이</span><span id="blueHp" class="hp">90 HP</span></div><div class="track"><div id="blueFill" class="fill"></div></div></div>
+    <div class="fighter red"><div class="fighter-head"><span class="name">칸타의 팽이</span><span id="redHp" class="hp">90 HP</span></div><div class="track"><div id="redFill" class="fill"></div></div></div>
     <div class="score-actions">
       <button type="button" id="pause" class="score-button" aria-label="일시 정지" title="일시 정지" aria-haspopup="dialog" disabled><span aria-hidden="true">Ⅱ</span></button>
     </div>
@@ -127,7 +127,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.15</span>
+  <span class="version">a0.16</span>
 </main>
 <script>
 'use strict';
@@ -155,6 +155,7 @@ const TAU = Math.PI * 2;
 const VICTORY_LOBBY_DELAY = 1400;
 const DEMO_TURN_DELAY = .5;
 const MAX_HP = 100;
+const START_HP = 90;
 const DEFAULT_TURN_LIMIT = 9;
 const RADIUS = 26;
 const ARENA_RADIUS = 225;
@@ -181,7 +182,7 @@ const TURN_SETTLE_SPEED = 8;
 const HEALTH_ITEM_RESPAWN_DELAY = 3;
 const HEALTH_ITEM_TURN_GAIN = 3;
 const HEALTH_ITEM_RADIUS = 14;
-const HEALTH_ITEM_GAIN = 15;
+const HEALTH_ITEM_GAIN = 10;
 const HEALTH_ITEM_COLOR = '#a6efbb';
 const palette = [
   { light:'#a7efff', bright:'#64d5f4', mid:'#2d97b8', dark:'#174760', name:'교주의 팽이' },
@@ -209,7 +210,7 @@ function resetRound(started = false) {
   tops = palette.map((color, index) => {
     const side = index ? 1 : -1;
     return {
-      color, hp: MAX_HP, x: side * ARENA_RADIUS * .49, y: side * ARENA_RADIUS * .25,
+      color, hp: START_HP, x: side * ARENA_RADIUS * .49, y: side * ARENA_RADIUS * .25,
       vx: 0, vy: 0, spin: random(0, TAU), direction: -side, phase: 'idle',
       stagger: 0, trail: []
     };
@@ -607,10 +608,11 @@ function collectHealthItem(starts) {
   round.healthItem = null;
   round.nextItemTurn = round.turn + HEALTH_ITEM_RESPAWN_DELAY;
   round.bonusTurns += HEALTH_ITEM_TURN_GAIN;
-  top.hp += HEALTH_ITEM_GAIN;
+  const recovered = Math.min(HEALTH_ITEM_GAIN, MAX_HP - top.hp);
+  top.hp += recovered;
   hits.push({
     x: top.x, y: Math.max(-ARENA_RADIUS, top.y - 44), color: HEALTH_ITEM_COLOR, life: 1.25,
-    text: 'HP ' + HEALTH_ITEM_GAIN + ' 회복',
+    text: recovered > 0 ? 'HP ' + recovered + ' 회복' : 'HP 최대',
     subtitle: '남은 턴 ' + HEALTH_ITEM_TURN_GAIN + ' 증가'
   });
   updateHud();
