@@ -94,7 +94,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.06</span>
+  <span class="version">a0.07</span>
 </main>
 <script>
 'use strict';
@@ -146,6 +146,7 @@ const MINE_BLAST_RADIUS = MINE_RADIUS * 1.5;
 const MINE_DAMAGE = 10;
 const MINE_ARM_DELAY = .28;
 const MINE_LAUNCH_SPEED = 780;
+const MINE_TURN_INTERVAL = 3;
 const MINE_MIN_SPACING = MINE_RADIUS * 2.5;
 const MINE_LAST_SPACING = MINE_RADIUS * 4;
 const MINE_PLACEMENT_ATTEMPTS = 96;
@@ -185,7 +186,6 @@ function resetRound(started = false) {
   };
   mines = [];
   lastMine = null;
-  if (started) placeMine();
   sparks = [];
   hits = [];
   rings = [];
@@ -634,7 +634,7 @@ function step(dt) {
     }
     round.resolvingTurn = false;
     round.turn++;
-    placeMine();
+    if (round.turn % MINE_TURN_INTERVAL === 0) placeMine();
     turnCounter.textContent = round.turn + '턴';
   }
 }
