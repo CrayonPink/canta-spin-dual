@@ -127,7 +127,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.12</span>
+  <span class="version">a0.13</span>
 </main>
 <script>
 'use strict';
@@ -177,6 +177,10 @@ const DODGE_MIN_DISTANCE = RADIUS * 3.5;
 const PLAYER_DASH_DRAG = 1.15;
 const IDLE_DRAG = 5.5;
 const TURN_SETTLE_SPEED = 8;
+const HEALTH_ITEM_INTERVAL = 3;
+const HEALTH_ITEM_RADIUS = 14;
+const HEALTH_ITEM_GAIN = 15;
+const HEALTH_ITEM_COLOR = '#a6efbb';
 const MINE_RADIUS = RADIUS;
 const MINE_BLAST_RADIUS = MINE_RADIUS * 1.5;
 const MINE_ESCAPE_CLEARANCE = RADIUS * 1.25;
@@ -221,7 +225,8 @@ function resetRound(started = false) {
   round = {
     elapsed: 0, started, enemyDashUntil: 0,
     playerDashUntil: 0, nextStrike: started ? 0 : DEMO_TURN_DELAY, shotTime: started ? SHOT_WINDOW : null,
-    over: false, freeze: 0, shake: 0, turn: 1, resolvingTurn: false
+    over: false, freeze: 0, shake: 0, turn: 1, resolvingTurn: false,
+    healthItem: started ? { x: 0, y: 0 } : null
   };
   mines = [];
   lastMine = null;
@@ -247,7 +252,7 @@ function resetRound(started = false) {
 function updateHud() {
   tops.forEach((top, index) => {
     hud[index][0].textContent = top.hp + ' HP';
-    hud[index][1].style.width = (top.hp / MAX_HP * 100) + '%';
+    hud[index][1].style.width = Math.min(100, top.hp / MAX_HP * 100) + '%';
   });
 }
 
@@ -368,7 +373,10 @@ function isWeakSideMove(player, enemy, angle, power) {
   return power > 0 && power <= .4 && Math.abs(Math.cos(angle - towardEnemy)) <= .5;
 }
 
-function chooseEnemyMove(weakSideMove, opponentDistance) {
+function chooseEnemyMove(weakSideMove, opponentDistance, itemAvailable = false) {
+  if (itemAvailable) {
+    return Math.random() < .5 ? { tactic: 'item' } : { tactic: 'lead', power: random(.6, .95) };
+  }
   if (opponentDistance >= DODGE_MIN_DISTANCE && Math.random() >= .5) {
     return { tactic: 'dodge', power: random(.05, .23), preferredSide: Math.random() < .5 ? -1 : 1 };
   }
@@ -429,6 +437,12 @@ function predictAngle(player, enemy, playerAngle, playerPower, enemySpeed, enemy
 
 function planEnemyDash(player, enemy, move, playerAngle, playerPower) {
   const forward = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+  if (move.tactic === 'item') {
+    const dx = round.healthItem.x - enemy.x;
+    const dy = round.healthItem.y - enemy.y;
+    const travel = Math.hypot(dx, dy) + (move.rushItem ? RADIUS : 0);
+    return planDodge(enemy, Math.atan2(dy, dx), move.rushItem ? 1 : .8, travel);
+  }
   const duration = dashDuration(move.power);
   const speed = dashSpeed(move.power);
   if (move.tactic !== 'dodge') {
@@ -502,7 +516,7 @@ function avoidMines(player, enemy, move, playerAngle, playerPower, weakSideMove)
     alternatives.push(planEnemyDash(player, enemy, { ...move, tactic }, playerAngle, playerPower));
   }
   alternatives.push(planDodge(enemy, forward + offset, dodgePower), planDodge(enemy, forward - offset, dodgePower));
-  if (move.tactic === 'dodge') {
+  if (move.tactic === 'dodge' || move.tactic === 'item') {
     alternatives.push(planEnemyDash(player, enemy, { tactic: 'headOn', power: .75 }, playerAngle, playerPower));
   }
   // Aim through the middle of gaps that leave room for the whole top.
@@ -559,7 +573,12 @@ function strike(angle, power, timedOut = false) {
   const playerDash = power > 0 ? { angle, speed: playerDashSpeed(power), duration: dashDuration(power) } : null;
   const weakSideMove = isWeakSideMove(player, enemy, angle, power);
   const opponentDistance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
-  const move = chooseEnemyMove(weakSideMove, opponentDistance);
+  const move = chooseEnemyMove(weakSideMove, opponentDistance, Boolean(round.healthItem));
+  if (move.tactic === 'item' && playerDash) {
+    const distance = playerPathLength(player, playerDash);
+    const end = { x: player.x + Math.cos(angle) * distance, y: player.y + Math.sin(angle) * distance };
+    move.rushItem = Number.isFinite(healthItemContactTime(player, end, round.healthItem)) && Math.random() < .5;
+  }
   const enemyDash = avoidMines(player, enemy, move, angle, power, weakSideMove);
   round.shotTime = null;
   pendingDash = { playerDash, enemyDash, remaining: PATH_PREVIEW_SECONDS };
@@ -608,7 +627,7 @@ function applyDamage(top, damage, labelX, color) {
   const lost = Math.min(damage, top.hp);
   if (lost === 0) return;
   top.hp -= lost;
-  hits.push({ x: labelX, y: top.y - 24, lost, color, life: .85 });
+  hits.push({ x: labelX, y: top.y - 24, text: '−' + lost, color, life: .85 });
 }
 
 function showImpact(x, y, color, radius = 62) {
@@ -637,6 +656,8 @@ function placeMine() {
     const distance = Math.sqrt(Math.random()) * (WALL_RADIUS - MINE_RADIUS);
     const mine = { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance, armsAt: Infinity };
     if (tops.some(top => touchesMine(top, mine, MINE_BLAST_RADIUS))) continue;
+    const item = round.healthItem;
+    if (item && Math.hypot(item.x - mine.x, item.y - mine.y) <= MINE_BLAST_RADIUS + HEALTH_ITEM_RADIUS) continue;
     const lastDistance = lastMine ? Math.hypot(mine.x - lastMine.x, mine.y - lastMine.y) : Infinity;
     if (lastDistance < MINE_MIN_SPACING || mines.some(other =>
       Math.hypot(mine.x - other.x, mine.y - other.y) < MINE_MIN_SPACING)) continue;
@@ -672,6 +693,71 @@ function resolveMines() {
     updateHud();
     showImpact(mine.x, mine.y, '#ff9368', MINE_BLAST_RADIUS);
   }
+}
+
+function placeTurnHealthItem() {
+  if (round.healthItem || (round.turn - 1) % HEALTH_ITEM_INTERVAL !== 0) return;
+  const [player, enemy] = tops;
+  const midX = (player.x + enemy.x) / 2;
+  const midY = (player.y + enemy.y) / 2;
+  const separation = Math.hypot(enemy.x - player.x, enemy.y - player.y);
+  const angle = separation > 0
+    ? Math.atan2(enemy.y - player.y, enemy.x - player.x) + Math.PI / 2
+    : Math.atan2(midY, midX);
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  // The perpendicular bisector gives both tops the same distance to the pickup.
+  const along = midX * dx + midY * dy;
+  const limit = WALL_RADIUS - 6;
+  const reach = Math.sqrt(limit * limit + along * along - midX * midX - midY * midY);
+  if (!Number.isFinite(reach)) return;
+  const clearance = RADIUS + HEALTH_ITEM_RADIUS + 12;
+  const minOffset = Math.sqrt(Math.max(0, clearance * clearance - (separation / 2) ** 2));
+  const low = -along - reach;
+  const high = -along + reach;
+  const left = Math.max(0, Math.min(high, -minOffset) - low);
+  const rightStart = Math.max(low, minOffset);
+  const right = Math.max(0, high - rightStart);
+  if (left + right <= 0) return;
+  for (let i = 0; i < 48; i++) {
+    const sample = random(0, left + right);
+    const offset = sample < left ? low + sample : rightStart + sample - left;
+    const item = { x: midX + dx * offset, y: midY + dy * offset };
+    if (mines.some(mine => Math.hypot(item.x - mine.x, item.y - mine.y) <= MINE_BLAST_RADIUS + HEALTH_ITEM_RADIUS)) continue;
+    round.healthItem = item;
+    return;
+  }
+}
+
+function healthItemContactTime(start, end, item) {
+  const x = start.x - item.x;
+  const y = start.y - item.y;
+  const startDistance = x * x + y * y - (RADIUS + HEALTH_ITEM_RADIUS) ** 2;
+  if (startDistance <= 0) return 0;
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const movementSquared = dx * dx + dy * dy;
+  const approach = x * dx + y * dy;
+  const discriminant = approach * approach - movementSquared * startDistance;
+  if (approach >= 0 || discriminant < 0) return Infinity;
+  const time = startDistance / (-approach + Math.sqrt(discriminant));
+  return time <= 1 ? time : Infinity;
+}
+
+function collectHealthItem(starts) {
+  const item = round.healthItem;
+  const [player, enemy] = tops;
+  const playerTime = player.hp > 0 ? healthItemContactTime(starts[0], player, item) : Infinity;
+  const enemyTime = enemy.hp > 0 ? healthItemContactTime(starts[1], enemy, item) : Infinity;
+  if (!Number.isFinite(Math.min(playerTime, enemyTime))) return;
+  const playerFirst = Math.abs(playerTime - enemyTime) < 1e-6
+    ? Math.random() < .5
+    : playerTime < enemyTime;
+  const top = playerFirst ? player : enemy;
+  round.healthItem = null;
+  top.hp += HEALTH_ITEM_GAIN;
+  hits.push({ x: top.x, y: top.y - 24, text: '+' + HEALTH_ITEM_GAIN, color: HEALTH_ITEM_COLOR, life: .85 });
+  updateHud();
 }
 
 function startDemoTurn() {
@@ -716,7 +802,9 @@ function step(dt) {
     return;
   }
   if (!round.started && !round.resolvingTurn && round.elapsed >= round.nextStrike) startDemoTurn();
+  const itemStarts = round.resolvingTurn && round.healthItem ? tops.map(({ x, y }) => ({ x, y })) : null;
   tops.forEach(top => updateTop(top, dt));
+  if (itemStarts) collectHealthItem(itemStarts);
   if (tops.every(top => top.hp > 0)) collide();
   if (round.resolvingTurn && tops.every(top => top.hp > 0)) resolveMines();
   for (const top of tops) {
@@ -736,6 +824,7 @@ function step(dt) {
       return;
     }
     placeTurnMines();
+    placeTurnHealthItem();
     turnCounter.textContent = round.turn + '턴';
   }
 }
@@ -978,6 +1067,17 @@ function drawMines() {
   ctx.restore();
 }
 
+function drawHealthItem() {
+  const item = round.healthItem;
+  if (!item) return;
+  const { x, y } = item;
+  oval(x, y + 2, 18, 16, '#0d151a9e');
+  oval(x, y, HEALTH_ITEM_RADIUS, HEALTH_ITEM_RADIUS, '#286148', HEALTH_ITEM_COLOR, 2);
+  ctx.fillStyle = '#e0ffe8';
+  ctx.fillRect(x - 7, y - 2, 14, 4);
+  ctx.fillRect(x - 2, y - 7, 4, 14);
+}
+
 function draw() {
   ctx.setTransform(density, 0, 0, density, 0, 0);
   ctx.clearRect(0, 0, drawWidth, drawHeight);
@@ -988,6 +1088,7 @@ function draw() {
   ctx.scale(scale, scale);
   drawArena();
   drawMines();
+  drawHealthItem();
   for (const ring of rings) {
     ctx.globalAlpha = ring.life / .37;
     const radius = 13 + (1 - ctx.globalAlpha) * (ring.radius - 13);
@@ -1019,9 +1120,9 @@ function draw() {
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#12151b';
     ctx.lineWidth = 4;
-    ctx.strokeText('−' + hit.lost, hit.x, hit.y);
+    ctx.strokeText(hit.text, hit.x, hit.y);
     ctx.fillStyle = hit.color;
-    ctx.fillText('−' + hit.lost, hit.x, hit.y);
+    ctx.fillText(hit.text, hit.x, hit.y);
   }
   ctx.globalAlpha = 1;
   drawVignette();
