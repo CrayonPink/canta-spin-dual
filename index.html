@@ -1028,7 +1028,7 @@ document.addEventListener('keydown', event => {
 
   gesture = null;
   const input = window.prompt(
-    '지뢰 설정 · 설치 주기와 개수를 입력하세요. 예: 3, 1 (3턴마다 1개). 개수를 0으로 하면 새 지뢰가 설치되지 않습니다.',
+    '지뢰 설정 · 설치 주기(턴), 한 번에 설치할 개수를 입력하세요. 예: 3, 1 (3턴마다 1개). 개수를 0으로 하면 새 지뢰가 설치되지 않습니다.',
     mineConfig.interval + ', ' + mineConfig.count
   );
   if (input !== null) {
