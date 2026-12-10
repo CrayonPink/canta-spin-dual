@@ -93,7 +93,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <section class="score" aria-label="대전 현황">
     <div class="score-leading">
       <div id="shotClock" class="shot-clock" role="timer" aria-label="팽이를 치기까지 남은 초" aria-hidden="true"><strong id="shotSeconds" hidden>10</strong></div>
-      <span id="turnCounter" class="turn-counter" hidden>1턴</span>
+      <span id="turnCounter" class="turn-counter" hidden></span>
     </div>
     <div class="fighter"><div class="fighter-head"><span class="name">교주의 팽이</span><span id="blueHp" class="hp">100 HP</span></div><div class="track"><div id="blueFill" class="fill"></div></div></div>
     <div class="fighter red"><div class="fighter-head"><span class="name">칸타의 팽이</span><span id="redHp" class="hp">100 HP</span></div><div class="track"><div id="redFill" class="fill"></div></div></div>
@@ -127,7 +127,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.14</span>
+  <span class="version">a0.15</span>
 </main>
 <script>
 'use strict';
@@ -155,7 +155,7 @@ const TAU = Math.PI * 2;
 const VICTORY_LOBBY_DELAY = 1400;
 const DEMO_TURN_DELAY = .5;
 const MAX_HP = 100;
-const DEFAULT_TURN_LIMIT = 24;
+const DEFAULT_TURN_LIMIT = 9;
 const RADIUS = 26;
 const ARENA_RADIUS = 225;
 const WALL_RADIUS = ARENA_RADIUS - RADIUS - 6;
@@ -178,7 +178,8 @@ const DODGE_MIN_DISTANCE = RADIUS * 3.5;
 const PLAYER_DASH_DRAG = 1.15;
 const IDLE_DRAG = 5.5;
 const TURN_SETTLE_SPEED = 8;
-const HEALTH_ITEM_INTERVAL = 3;
+const HEALTH_ITEM_RESPAWN_DELAY = 3;
+const HEALTH_ITEM_TURN_GAIN = 3;
 const HEALTH_ITEM_RADIUS = 14;
 const HEALTH_ITEM_GAIN = 15;
 const HEALTH_ITEM_COLOR = '#a6efbb';
@@ -218,7 +219,7 @@ function resetRound(started = false) {
     elapsed: 0, started, enemyDashUntil: 0,
     playerDashUntil: 0, nextStrike: started ? 0 : DEMO_TURN_DELAY, shotTime: started ? SHOT_WINDOW : null,
     over: false, freeze: 0, shake: 0, turn: 1, resolvingTurn: false,
-    healthItem: started ? { x: 0, y: 0 } : null
+    healthItem: started ? { x: 0, y: 0 } : null, nextItemTurn: Infinity, bonusTurns: 0
   };
   sparks = [];
   hits = [];
@@ -231,7 +232,7 @@ function resetRound(started = false) {
   result.hidden = true;
   rematchButton.hidden = false;
   turnCounter.hidden = !started;
-  turnCounter.textContent = '1턴';
+  updateTurnCounter();
   pauseButton.disabled = !started;
   updateShotClock();
   updateHud();
@@ -245,11 +246,20 @@ function updateHud() {
   });
 }
 
+function remainingTurns() {
+  return Math.max(0, turnLimit - round.turn + 1 + round.bonusTurns);
+}
+
+function updateTurnCounter() {
+  turnCounter.textContent = (round.over ? 0 : remainingTurns()) + '턴';
+}
+
 function finish() {
   if (round.over) return;
   round.over = true;
   gesture = null;
   updateShotClock();
+  updateTurnCounter();
   const [blue, red] = tops;
   const winner = blue.hp === red.hp ? null : blue.hp > red.hp ? blue : red;
   verdict.textContent = winner === blue ? '승리' : winner === red ? '패배' : '무승부';
@@ -541,7 +551,7 @@ function showImpact(x, y, color) {
 }
 
 function placeTurnHealthItem() {
-  if (round.healthItem || (round.turn - 1) % HEALTH_ITEM_INTERVAL !== 0) return;
+  if (round.healthItem || round.turn < round.nextItemTurn) return;
   const [player, enemy] = tops;
   const midX = (player.x + enemy.x) / 2;
   const midY = (player.y + enemy.y) / 2;
@@ -595,9 +605,16 @@ function collectHealthItem(starts) {
     : playerTime < enemyTime;
   const top = playerFirst ? player : enemy;
   round.healthItem = null;
+  round.nextItemTurn = round.turn + HEALTH_ITEM_RESPAWN_DELAY;
+  round.bonusTurns += HEALTH_ITEM_TURN_GAIN;
   top.hp += HEALTH_ITEM_GAIN;
-  hits.push({ x: top.x, y: top.y - 24, text: '+' + HEALTH_ITEM_GAIN, color: HEALTH_ITEM_COLOR, life: .85 });
+  hits.push({
+    x: top.x, y: Math.max(-ARENA_RADIUS, top.y - 44), color: HEALTH_ITEM_COLOR, life: 1.25,
+    text: 'HP ' + HEALTH_ITEM_GAIN + ' 회복',
+    subtitle: '남은 턴 ' + HEALTH_ITEM_TURN_GAIN + ' 증가'
+  });
   updateHud();
+  updateTurnCounter();
 }
 
 function startDemoTurn() {
@@ -658,13 +675,13 @@ function step(dt) {
       round.nextStrike = round.elapsed + DEMO_TURN_DELAY;
       return;
     }
-    if (round.turn >= turnLimit) {
+    if (remainingTurns() <= 1) {
       finish();
       return;
     }
     round.turn++;
     placeTurnHealthItem();
-    turnCounter.textContent = round.turn + '턴';
+    updateTurnCounter();
   }
 }
 
@@ -948,6 +965,11 @@ function draw() {
     ctx.strokeText(hit.text, hit.x, hit.y);
     ctx.fillStyle = hit.color;
     ctx.fillText(hit.text, hit.x, hit.y);
+    if (hit.subtitle) {
+      ctx.font = '800 14px system-ui';
+      ctx.strokeText(hit.subtitle, hit.x, hit.y + 19);
+      ctx.fillText(hit.subtitle, hit.x, hit.y + 19);
+    }
   }
   ctx.globalAlpha = 1;
   drawVignette();
@@ -1052,6 +1074,7 @@ document.addEventListener('keydown', event => {
     const limit = Number(value);
     if (/^\d+$/.test(value) && Number.isSafeInteger(limit) && limit >= 1) {
       turnLimit = limit;
+      updateTurnCounter();
     } else {
       window.alert('턴 제한은 1 이상의 정수로 입력하세요.');
     }
