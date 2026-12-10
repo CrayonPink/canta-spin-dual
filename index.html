@@ -127,7 +127,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.16</span>
+  <span class="version">a0.17</span>
 </main>
 <script>
 'use strict';
@@ -156,7 +156,8 @@ const VICTORY_LOBBY_DELAY = 1400;
 const DEMO_TURN_DELAY = .5;
 const MAX_HP = 100;
 const START_HP = 90;
-const DEFAULT_TURN_LIMIT = 9;
+const REGULAR_TURNS = 21;
+const OVERTIME_DAMAGE = 5;
 const RADIUS = 26;
 const ARENA_RADIUS = 225;
 const WALL_RADIUS = ARENA_RADIUS - RADIUS - 6;
@@ -180,7 +181,6 @@ const PLAYER_DASH_DRAG = 1.15;
 const IDLE_DRAG = 5.5;
 const TURN_SETTLE_SPEED = 8;
 const HEALTH_ITEM_RESPAWN_DELAY = 3;
-const HEALTH_ITEM_TURN_GAIN = 3;
 const HEALTH_ITEM_RADIUS = 14;
 const HEALTH_ITEM_GAIN = 10;
 const HEALTH_ITEM_COLOR = '#a6efbb';
@@ -196,7 +196,6 @@ const random = (min, max) => min + Math.random() * (max - min);
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 
 let tops, round, sparks, hits, rings;
-let turnLimit = DEFAULT_TURN_LIMIT;
 let drawWidth = 0, drawHeight = 0, scale = 1, density = 1;
 let arenaCenterY = 0;
 let joystickRadius = 64;
@@ -220,7 +219,7 @@ function resetRound(started = false) {
     elapsed: 0, started, enemyDashUntil: 0,
     playerDashUntil: 0, nextStrike: started ? 0 : DEMO_TURN_DELAY, shotTime: started ? SHOT_WINDOW : null,
     over: false, freeze: 0, shake: 0, turn: 1, resolvingTurn: false,
-    healthItem: started ? { x: 0, y: 0 } : null, nextItemTurn: Infinity, bonusTurns: 0
+    healthItem: started ? { x: 0, y: 0 } : null, nextItemTurn: Infinity
   };
   sparks = [];
   hits = [];
@@ -247,12 +246,8 @@ function updateHud() {
   });
 }
 
-function remainingTurns() {
-  return Math.max(0, turnLimit - round.turn + 1 + round.bonusTurns);
-}
-
 function updateTurnCounter() {
-  turnCounter.textContent = (round.over ? 0 : remainingTurns()) + '턴';
+  turnCounter.textContent = (round.over ? 0 : Math.max(0, REGULAR_TURNS - round.turn + 1)) + '턴';
 }
 
 function finish() {
@@ -607,16 +602,13 @@ function collectHealthItem(starts) {
   const top = playerFirst ? player : enemy;
   round.healthItem = null;
   round.nextItemTurn = round.turn + HEALTH_ITEM_RESPAWN_DELAY;
-  round.bonusTurns += HEALTH_ITEM_TURN_GAIN;
   const recovered = Math.min(HEALTH_ITEM_GAIN, MAX_HP - top.hp);
   top.hp += recovered;
   hits.push({
     x: top.x, y: Math.max(-ARENA_RADIUS, top.y - 44), color: HEALTH_ITEM_COLOR, life: 1.25,
-    text: recovered > 0 ? 'HP ' + recovered + ' 회복' : 'HP 최대',
-    subtitle: '남은 턴 ' + HEALTH_ITEM_TURN_GAIN + ' 증가'
+    text: recovered > 0 ? 'HP ' + recovered + ' 회복' : 'HP 최대'
   });
   updateHud();
-  updateTurnCounter();
 }
 
 function startDemoTurn() {
@@ -677,9 +669,13 @@ function step(dt) {
       round.nextStrike = round.elapsed + DEMO_TURN_DELAY;
       return;
     }
-    if (remainingTurns() <= 1) {
-      finish();
-      return;
+    if (round.turn > REGULAR_TURNS) {
+      for (const top of tops) applyDamage(top, OVERTIME_DAMAGE, top.x, '#ffcf82');
+      updateHud();
+      if (tops.some(top => top.hp === 0)) {
+        finish();
+        return;
+      }
     }
     round.turn++;
     placeTurnHealthItem();
@@ -967,11 +963,6 @@ function draw() {
     ctx.strokeText(hit.text, hit.x, hit.y);
     ctx.fillStyle = hit.color;
     ctx.fillText(hit.text, hit.x, hit.y);
-    if (hit.subtitle) {
-      ctx.font = '800 14px system-ui';
-      ctx.strokeText(hit.subtitle, hit.x, hit.y + 19);
-      ctx.fillText(hit.subtitle, hit.x, hit.y + 19);
-    }
   }
   ctx.globalAlpha = 1;
   drawVignette();
@@ -1062,27 +1053,6 @@ pauseMenu.addEventListener('close', () => {
 beginButton.addEventListener('click', () => resetRound(true));
 rematchButton.addEventListener('click', () => {
   if (round.over) resetRound(true);
-});
-document.addEventListener('keydown', event => {
-  if (event.code !== 'Space' && event.key !== ' ') return;
-  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return;
-  event.preventDefault();
-  if (event.repeat) return;
-
-  gesture = null;
-  const input = window.prompt('턴 제한 설정 · 최대 턴 수를 입력하세요.', String(turnLimit));
-  if (input !== null) {
-    const value = input.trim();
-    const limit = Number(value);
-    if (/^\d+$/.test(value) && Number.isSafeInteger(limit) && limit >= 1) {
-      turnLimit = limit;
-      updateTurnCounter();
-    } else {
-      window.alert('턴 제한은 1 이상의 정수로 입력하세요.');
-    }
-  }
-  lastTime = undefined;
-  accumulator = 0;
 });
 canvas.addEventListener('pointerdown', event => {
   if (gesture || event.button !== 0 || !canStrike()) return;
