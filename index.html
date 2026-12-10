@@ -94,7 +94,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.08</span>
+  <span class="version">a0.09</span>
 </main>
 <script>
 'use strict';
@@ -143,6 +143,7 @@ const IDLE_DRAG = 5.5;
 const TURN_SETTLE_SPEED = 8;
 const MINE_RADIUS = RADIUS;
 const MINE_BLAST_RADIUS = MINE_RADIUS * 1.5;
+const MINE_ESCAPE_CLEARANCE = RADIUS * 1.25;
 const MINE_DAMAGE = 10;
 const MINE_ARM_DELAY = .28;
 const MINE_LAUNCH_SPEED = 780;
@@ -398,10 +399,11 @@ function planEnemyDash(player, enemy, move, playerAngle, playerPower) {
   return planDodge(enemy, usePreferred ? preferredAngle : otherAngle, move.power);
 }
 
-function planDodge(enemy, angle, power) {
+function planDodge(enemy, angle, power, travelLimit = Infinity) {
   const duration = dashDuration(power);
   const room = distanceToWall(enemy, angle);
-  const safeSpeed = Math.max(0, room - DODGE_WALL_MARGIN) / (duration / 2 + FIXED_STEP);
+  const travel = Math.min(travelLimit, Math.max(0, room - DODGE_WALL_MARGIN));
+  const safeSpeed = travel / (duration / 2 + FIXED_STEP);
   return { angle, speed: Math.min(dashSpeed(power), safeSpeed), duration, phase: 'dodge' };
 }
 
@@ -425,7 +427,12 @@ function mineRisk(enemy, dash, hazards) {
     }
     if (time >= PLAYER_STRIKE_INTERVAL && Math.hypot(top.vx, top.vy) <= TURN_SETTLE_SPEED) break;
   }
-  return { count: triggered.size, exposure };
+  let clearance = Infinity;
+  for (const { mine } of hazards) {
+    const gap = Math.hypot(top.x - mine.x, top.y - mine.y) - MINE_RADIUS - RADIUS;
+    clearance = Math.min(clearance, gap);
+  }
+  return { count: triggered.size, exposure, clearance };
 }
 
 function avoidMines(player, enemy, move, playerAngle, playerPower, weakSideMove) {
@@ -434,7 +441,7 @@ function avoidMines(player, enemy, move, playerAngle, playerPower, weakSideMove)
   const hazards = mines.map(mine => ({ mine, delay: mineArmDelay(mine) }));
   let best = preferred;
   let bestRisk = mineRisk(enemy, preferred, hazards);
-  if (!bestRisk.count) return best;
+  if (!bestRisk.count && bestRisk.clearance >= MINE_ESCAPE_CLEARANCE) return best;
 
   const forward = Math.atan2(player.y - enemy.y, player.x - enemy.x);
   const side = move.preferredSide ?? 1;
@@ -449,16 +456,32 @@ function avoidMines(player, enemy, move, playerAngle, playerPower, weakSideMove)
   if (move.tactic === 'dodge') {
     alternatives.push(planEnemyDash(player, enemy, { tactic: 'headOn', power: .75 }, playerAngle, playerPower));
   }
-  for (const degrees of [90, -90, 135, -135, 180, 45, -45, 0]) {
-    const angle = forward + side * degrees * Math.PI / 180;
-    alternatives.push(planDodge(enemy, angle, .1));
+  // Aim through the middle of gaps that leave room for the whole top.
+  const minimumGap = (MINE_RADIUS + RADIUS) * 2;
+  for (let i = 0; i < mines.length; i++) {
+    const a = mines[i];
+    for (let j = i + 1; j < mines.length; j++) {
+      const b = mines[j];
+      const gap = Math.hypot(a.x - b.x, a.y - b.y);
+      if (gap <= minimumGap || gap > minimumGap + RADIUS * 2) continue;
+      const dx = (a.x + b.x) / 2 - enemy.x;
+      const dy = (a.y + b.y) / 2 - enemy.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > dashSpeed(.8) * dashDuration(.8) / 2) continue;
+      alternatives.push(planDodge(enemy, Math.atan2(dy, dx), .8, distance + RADIUS * 3));
+    }
+  }
+  for (let i = 0; i < 24; i++) {
+    const angle = forward + side * i * TAU / 24;
+    alternatives.push(planDodge(enemy, angle, .25), planDodge(enemy, angle, .8));
   }
   alternatives.push({ angle: forward, speed: 0, duration: 0, phase: 'idle' });
 
   for (const dash of alternatives) {
     const risk = mineRisk(enemy, dash, hazards);
-    if (!risk.count) return dash;
-    if (risk.count < bestRisk.count || (risk.count === bestRisk.count && risk.exposure < bestRisk.exposure)) {
+    if (!risk.count && risk.clearance >= MINE_ESCAPE_CLEARANCE) return dash;
+    if (risk.count < bestRisk.count || (risk.count === bestRisk.count &&
+      (risk.count ? risk.exposure < bestRisk.exposure : risk.clearance > bestRisk.clearance))) {
       best = dash;
       bestRisk = risk;
     }
