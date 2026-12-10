@@ -94,7 +94,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <strong id="verdict" role="status"></strong>
     <button id="rematch" class="primary">다시하기</button>
   </div>
-  <span class="version">a0.05</span>
+  <span class="version">a0.06</span>
 </main>
 <script>
 'use strict';
@@ -554,6 +554,7 @@ function placeMine() {
     const angle = random(0, TAU);
     const distance = Math.sqrt(Math.random()) * (WALL_RADIUS - MINE_RADIUS);
     const mine = { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance, armsAt: Infinity };
+    if (tops.some(top => touchesMine(top, mine, MINE_BLAST_RADIUS))) continue;
     const lastDistance = lastMine ? Math.hypot(mine.x - lastMine.x, mine.y - lastMine.y) : Infinity;
     if (lastDistance < MINE_MIN_SPACING || mines.some(other =>
       Math.hypot(mine.x - other.x, mine.y - other.y) < MINE_MIN_SPACING)) continue;
